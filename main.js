@@ -5767,10 +5767,8 @@ function styleThemeSettings(themeSettings, currentTheme) {
 		}
 		${((_a2 = THEME_STYLES == null ? void 0 : THEME_STYLES[currentTheme]) == null ? void 0 : _a2.border) ? `
 			.markdown-source-view :not(pre.code-styler-pre) > .code-styler-header-container {
-				--code-styler-header-border:` + //@ts-expect-error Does Exist
-  THEME_STYLES[currentTheme].border.style + `;
-				--header-separator-width-padding: calc(var(--header-separator-width) - ` + //@ts-expect-error Does Exist
-  THEME_STYLES[currentTheme].border.size + `px);
+				--code-styler-header-border:` + THEME_STYLES[currentTheme].border.style + `;
+				--header-separator-width-padding: calc(var(--header-separator-width) - ` + THEME_STYLES[currentTheme].border.size + `px);
 				--folded-bottom-border: var(--code-styler-header-border);
 			}
 		` : ""}
@@ -5798,8 +5796,7 @@ function styleLanguageColours(themeSettings, redirectLanguages, currentTheme) {
       if ((_e = THEME_STYLES == null ? void 0 : THEME_STYLES[currentTheme]) == null ? void 0 : _e.border) {
         result += `
 					.markdown-source-view :not(pre.code-styler-pre) > .code-styler-header-container.language-${languageName}  {
-						--language-border-width: ${//@ts-expect-error Does exist
-        themeSettings.advanced.languageBorderColour ? themeSettings.advanced.languageBorderWidth + THEME_STYLES[currentTheme].border.size : 0}px;
+						--language-border-width: ${themeSettings.advanced.languageBorderColour ? themeSettings.advanced.languageBorderWidth + THEME_STYLES[currentTheme].border.size : 0}px;
 					}`;
       }
     }
@@ -5807,9 +5804,9 @@ function styleLanguageColours(themeSettings, redirectLanguages, currentTheme) {
   }, "");
 }
 function addThemeSettingsClasses(themeSettings) {
-  themeSettings.inline.style ? document.body.classList.add("code-styler-style-inline") : document.body.classList.remove("code-styler-style-inline");
-  themeSettings.gutter.highlight ? document.body.classList.add("code-styler-gutter-highlight") : document.body.classList.remove("code-styler-gutter-highlight");
-  themeSettings.gutter.activeLine ? document.body.classList.add("code-styler-gutter-active-line") : document.body.classList.remove("code-styler-gutter-active-line");
+  document.body.classList.toggle("code-styler-style-inline", themeSettings.inline.style);
+  document.body.classList.toggle("code-styler-gutter-highlight", themeSettings.gutter.highlight);
+  document.body.classList.toggle("code-styler-gutter-active-line", themeSettings.gutter.activeLine);
   document.body.classList.remove("code-styler-active-line-highlight", "code-styler-active-line-highlight-codeblock", "code-styler-active-line-highlight-editor");
   if (themeSettings.highlights.activeEditorLine && themeSettings.highlights.activeCodeblockLine)
     document.body.classList.add("code-styler-active-line-highlight");
@@ -18215,7 +18212,7 @@ function parseInlineCodeParameters(parameterLine) {
 }
 function parseInlineCodeParameterString(parameterString, inlineCodeParameters) {
   if (parameterString.startsWith("title:") || parameterString.startsWith("title=")) {
-    const titleMatch = /(["']?)([^\1]+)\1/.exec(parameterString.slice("title:".length));
+    const titleMatch = /^(["']?)(.*?)\1$/.exec(parameterString.slice("title:".length));
     if (titleMatch)
       inlineCodeParameters.title = titleMatch[2].trim().replace(/\\{/g, "{");
   } else if (parameterString === "icon" || parameterString.startsWith("icon:") && parameterString.toLowerCase() === "icon:true")
@@ -18564,7 +18561,7 @@ async function toggleFold(codeblockPreElement, fold2) {
   if (typeof fold2 === "undefined")
     codeblockPreElement.classList.toggle("code-styler-folded");
   else
-    fold2 ? codeblockPreElement.classList.add("code-styler-folded") : codeblockPreElement.classList.remove("code-styler-folded");
+    codeblockPreElement.classList.toggle("code-styler-folded", fold2);
   await sleep(TRANSITION_LENGTH);
   codeblockPreElement.querySelectorAll("pre > code").forEach((codeblockCodeElement) => codeblockCodeElement.style.removeProperty("max-height"));
   codeblockPreElement.classList.remove("hide-scroll");
@@ -19094,7 +19091,7 @@ function parseCodeblockParameterString(parameterString, codeblockParameters, the
     addHighlights(parameterString, codeblockParameters, theme);
 }
 function manageTitle(parameterString, codeblockParameters) {
-  const titleMatch = /(["']?)([^\1]+)\1/.exec(parameterString.slice("title:".length));
+  const titleMatch = /^(["']?)(.*?)\1$/.exec(parameterString.slice("title:".length));
   if (titleMatch)
     codeblockParameters.title = titleMatch[2].trim();
   parameterString = parameterString.slice("title:".length);
@@ -19139,7 +19136,7 @@ function manageFolding(parameterString, codeblockParameters) {
       placeholder: ""
     };
   } else {
-    const foldPlaceholderMatch = /(["']?)([^\1]+)\1/.exec(parameterString.slice("fold:".length));
+    const foldPlaceholderMatch = /^(["']?)(.*?)\1$/.exec(parameterString.slice("fold:".length));
     if (foldPlaceholderMatch) {
       codeblockParameters.fold = {
         enabled: true,

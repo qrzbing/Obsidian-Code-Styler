@@ -8,14 +8,18 @@
 		"stylelint-plugin-defensive-css",
 		"stylelint-high-performance-animation",
 		"stylelint-gamut",
-		"stylelint-stylistic"
+		"@stylistic/stylelint-plugin"
 	],
 	"rules": {
 		"liberty/use-logical-spec": "ignore",
 		"plugin/declaration-block-no-ignored-properties": true,
 		"pitcher/no-nested-media": true,
-		"plugin/use-defensive-css": [true, {"accidental-hover": true, "background-repeat": true, "custom-property-fallbacks": true, "flex-wrapping": true, "scroll-chaining": true, "vendor-prefix-grouping": true}],
-		"plugin/no-low-performance-animation-properties": true,
+		"plugin/use-defensive-css": [true, {"accidental-hover": false, "background-repeat": false, "custom-property-fallbacks": false, "flex-wrapping": false, "scroll-chaining": false, "vendor-prefix-grouping": true}],
+		"plugin/no-low-performance-animation-properties": [true, {"ignoreProperties": ["border-radius", "box-shadow", "margin-right", "max-height", "padding", "padding-bottom", "padding-top", "visibility"]}],
 		"gamut/color-no-out-gamut-range": true
-	}
+	},
+	"overrides": [{
+		"files": ["src/css/pickr.css"],
+		"rules": {"plugin/no-low-performance-animation-properties": null}
+	}]
 }

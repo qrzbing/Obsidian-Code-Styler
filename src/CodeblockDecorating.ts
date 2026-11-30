@@ -21,6 +21,7 @@ export function createHeader(codeblockParameters: CodeblockParameters, themeSett
 		headerContainer.appendChild(createTitleContainer(codeblockParameters, themeSettings, sourcePath, plugin));
 		if (codeblockParameters?.externalReference)
 			headerContainer.appendChild(createExternalReferenceContainer(codeblockParameters, sourcePath, plugin));
+		// eslint-disable-next-line no-constant-condition -- Execute Code headers are intentionally disabled pending compatibility fixes.
 		if (false) //TODO (@mayurankv) Add settings toggle once execute code compatibility improved
 			headerContainer.appendChild(createExecuteCodeContainer(codeblockParameters, plugin));
 	} else

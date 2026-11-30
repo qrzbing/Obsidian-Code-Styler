@@ -215,7 +215,7 @@ async function toggleFold(codeblockPreElement: HTMLElement, fold?: boolean): Pro
 	if (typeof fold === "undefined")
 		codeblockPreElement.classList.toggle("code-styler-folded");
 	else
-		fold?codeblockPreElement.classList.add("code-styler-folded"):codeblockPreElement.classList.remove("code-styler-folded");
+		codeblockPreElement.classList.toggle("code-styler-folded",fold);
 	await sleep(TRANSITION_LENGTH);
 	codeblockPreElement.querySelectorAll("pre > code").forEach((codeblockCodeElement: HTMLElement)=>codeblockCodeElement.style.removeProperty("max-height"));
 	codeblockPreElement.classList.remove("hide-scroll");

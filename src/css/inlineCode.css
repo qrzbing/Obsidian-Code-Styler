@@ -54,12 +54,14 @@ body {
 	margin-left: 0px !important;
 	color: var(--code-styler-inline-colour-active);
 }
+/* stylelint-disable plugin/declaration-block-no-ignored-properties -- Inline images are replaced elements, so height and vertical margins apply. */
 body.code-styler span.code-styler-inline-opener > span > img.code-styler-inline-icon:not([class*="emoji"]) {
 	display: inline !important;
 	height: calc(var(--code-size) * 1.2);
 	margin-bottom: 2px !important;
 	vertical-align: middle;
 }
+/* stylelint-enable plugin/declaration-block-no-ignored-properties */
 .code-styler span.code-styler-inline-opener .code-styler-inline-title {
 	color: var(--code-styler-inline-title-colour);
 	font-weight: var(--code-styler-inline-title-font-weight);

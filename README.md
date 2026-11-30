@@ -367,6 +367,12 @@ Please try to create bug reports/issues that are:
 - **Unique**: Please do not duplicate existing open issues, add to the existing issue
 - **Scoped**: Please create a separate issue for each bug you've identified
 
+### Development checks
+
+Run `npm test -- --run`, `npm run build`, and `npm run lint` to check changes. The lint command also applies automatic fixes.
+
+CSS lint keeps Obsidian's host variables and existing layout, scrolling, and hover behavior: it does not require fallback values or explicit default declarations everywhere. The existing folding and button animation properties are allowed; the bundled Pickr stylesheet is excluded from animation checks. The ignored-properties rule is locally suppressed for inline images because replaced elements support height and vertical margins.
+
 ### Maintainers
 
 - [@mayurankv](https://github.com/mayurankv)

@@ -130,9 +130,9 @@ function styleThemeSettings (themeSettings: CodeStylerThemeSettings, currentThem
 		}
 		${THEME_STYLES?.[currentTheme]?.border?`
 			.markdown-source-view :not(pre.code-styler-pre) > .code-styler-header-container {
-				--code-styler-header-border:`+ //@ts-expect-error Does Exist
+				--code-styler-header-border:`+
 					THEME_STYLES[currentTheme].border.style+`;
-				--header-separator-width-padding: calc(var(--header-separator-width) - `+ //@ts-expect-error Does Exist
+				--header-separator-width-padding: calc(var(--header-separator-width) - `+
 					THEME_STYLES[currentTheme].border.size+`px);
 				--folded-bottom-border: var(--code-styler-header-border);
 			}
@@ -161,7 +161,7 @@ function styleLanguageColours (themeSettings: CodeStylerThemeSettings, redirectL
 			if (THEME_STYLES?.[currentTheme]?.border) {
 				result += `
 					.markdown-source-view :not(pre.code-styler-pre) > .code-styler-header-container.language-${languageName}  {
-						--language-border-width: ${ //@ts-expect-error Does exist
+						--language-border-width: ${
 	themeSettings.advanced.languageBorderColour?themeSettings.advanced.languageBorderWidth+THEME_STYLES[currentTheme].border.size:0}px;
 					}`;
 			}
@@ -171,9 +171,9 @@ function styleLanguageColours (themeSettings: CodeStylerThemeSettings, redirectL
 }
 
 function addThemeSettingsClasses (themeSettings: CodeStylerThemeSettings): void {
-	themeSettings.inline.style ? document.body.classList.add("code-styler-style-inline") : document.body.classList.remove("code-styler-style-inline");
-	themeSettings.gutter.highlight ? document.body.classList.add("code-styler-gutter-highlight") : document.body.classList.remove("code-styler-gutter-highlight");
-	themeSettings.gutter.activeLine ? document.body.classList.add("code-styler-gutter-active-line") : document.body.classList.remove("code-styler-gutter-active-line");
+	document.body.classList.toggle("code-styler-style-inline", themeSettings.inline.style);
+	document.body.classList.toggle("code-styler-gutter-highlight", themeSettings.gutter.highlight);
+	document.body.classList.toggle("code-styler-gutter-active-line", themeSettings.gutter.activeLine);
 
 	document.body.classList.remove("code-styler-active-line-highlight","code-styler-active-line-highlight-codeblock","code-styler-active-line-highlight-editor"); //TODO (@mayurankv) Is this section necessary? Is this function necessary?
 	if (themeSettings.highlights.activeEditorLine && themeSettings.highlights.activeCodeblockLine) // Inside and outside of codeblocks with different colours
