@@ -20,6 +20,24 @@ See this project's [releases](/../../../releases).
 
 ## [Unreleased]
 
+## [1.1.8] - 2026-11-30
+
+### Added
+
+- Select multiple source ranges in a reference codeblock with `lines: "1-3,5-10,20-29"`.
+- Preserve source line numbers and highlights, with plain `...` separators included when copying.
+
+### Fixed
+
+- Preserve multiline syntax highlighting context and leading whitespace in `lines` references.
+- Correct quoted title and fold-label parsing and restore TypeScript builds.
+- Restore ESLint and Stylelint checks and add reference and parameter parsing tests.
+
+### Changed
+
+- Publish this fork through GitHub Releases for installation with BRAT.
+- Validate version metadata, lint, test, and build on Node.js 24 before publishing.
+
 ## [1.1.7] - 2024-02-23
 
 ### Fixed
@@ -324,7 +342,8 @@ See this project's [releases](/../../../releases).
 - Updated [README](README.md).
 - Removed `none` language from supported languages since it is used by obsidian for codeblocks without a language
 
-[Unreleased]: /../../compare/1.1.7...HEAD
+[Unreleased]: /../../compare/1.1.8...HEAD
+[1.1.8]: /../../compare/1.1.7...1.1.8
 [1.1.7]: /../../compare/1.1.6...1.1.7
 [1.1.6]: /../../compare/1.1.5...1.1.6
 [1.1.5]: /../../compare/1.1.5...1.1.5
