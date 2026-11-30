@@ -4,7 +4,7 @@ import CodeStylerPlugin from "../main";
 import { CodeStylerTheme, EXECUTE_CODE_SUPPORTED_LANGUAGES } from "../Settings";
 import { CodeBlockArgs, getArgs } from "../External/ExecuteCode/CodeBlockArgs";
 import { getReference } from "src/Referencing";
-import { Reference } from "./ReferenceParsing";
+import { Reference, LineRange } from "./ReferenceParsing";
 import { basename } from "path";
 
 export interface CodeblockParameters {
@@ -31,6 +31,7 @@ export interface CodeblockParameters {
 	},
 	ignore: boolean;
 	externalReference?: Reference;
+	referenceLines?: Array<LineRange>;
 }
 export interface Highlights {
 	lineNumbers: Array<number>;
@@ -173,7 +174,11 @@ async function pluginAdjustParameters(codeblockParameters: CodeblockParameters, 
 }
 async function adjustReference(codeblockParameters: CodeblockParameters, codeblockLines: Array<string>, sourcePath: string, plugin: CodeStylerPlugin): Promise<CodeblockParameters> {
 	const reference = await getReference(codeblockLines, sourcePath, plugin);
-	if (!codeblockParameters.lineNumbers.alwaysDisabled && !codeblockParameters.lineNumbers.alwaysEnabled) {
+	if (reference.lines) {
+		codeblockParameters.referenceLines = reference.lines;
+		codeblockParameters.lineNumbers.offset = 0;
+		codeblockParameters.lineNumbers.alwaysEnabled = !codeblockParameters.lineNumbers.alwaysDisabled;
+	} else if (!codeblockParameters.lineNumbers.alwaysDisabled && !codeblockParameters.lineNumbers.alwaysEnabled) {
 		codeblockParameters.lineNumbers.offset = reference.startLine - 1;
 		codeblockParameters.lineNumbers.alwaysEnabled = Boolean(reference.startLine !== 1);
 	}

@@ -235,6 +235,20 @@ function getPreClasses(codeblockParameters: CodeblockParameters, dynamic: boolea
 	return preClassList;
 }
 function decorateCodeblockLines(codeblockCodeElement: HTMLElement, codeblockParameters: CodeblockParameters, sourcePath: string, plugin: CodeStylerPlugin): void {
+	if (codeblockParameters.referenceLines) {
+		// Highlight the full file before selecting rows to preserve multiline token context.
+		const lines = getCodeblockLines(codeblockCodeElement,sourcePath,plugin);
+		codeblockParameters.referenceLines.forEach(([start, end], rangeIndex) => {
+			if (rangeIndex > 0) {
+				const separator = createDiv({cls: "code-styler-line"});
+				separator.appendChild(createDiv({cls: "code-styler-line-text", text: "..."}));
+				codeblockCodeElement.appendChild(separator);
+			}
+			for (let index = start - 1; index < Math.min(end, lines.length - 1); index++)
+				insertLineWrapper(codeblockCodeElement,codeblockParameters,index+1,lines[index],plugin.settings.currentTheme.settings.codeblock.lineNumbers);
+		});
+		return;
+	}
 	let indentation = 0;
 	getCodeblockLines(codeblockCodeElement,sourcePath,plugin).forEach((line,index,codeblockLines) => {
 		const currentIndentation = countTabs(line);

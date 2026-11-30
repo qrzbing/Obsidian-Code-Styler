@@ -21,8 +21,18 @@ export async function referenceCodeblockProcessor(source: string, codeblockEleme
 	if (codeblockLines[codeblockLines.length - 1] !== "")
 		codeblockLines.push("");
 	const reference = await getReference(codeblockLines, context.sourcePath, plugin);
-	MarkdownRenderer.render(plugin.app, reference.code, codeblockElement, context.sourcePath, plugin);
-	renderSpecificReadingSection(Array.from(codeblockElement.querySelectorAll("pre:not(.frontmatter)")), context.sourcePath, codeblockSectionInfo, plugin);
+	await MarkdownRenderer.render(plugin.app, reference.code, codeblockElement, context.sourcePath, plugin);
+	await renderSpecificReadingSection(Array.from(codeblockElement.querySelectorAll("pre:not(.frontmatter)")), context.sourcePath, codeblockSectionInfo, plugin);
+	const copyText = reference.copyText;
+	if (typeof copyText !== "undefined") {
+		const copyButton = codeblockElement.querySelector("pre > button.copy-code-button");
+		if (copyButton) {
+			// The native button may still copy the full source passed to MarkdownRenderer.
+			const button = copyButton.cloneNode(true) as HTMLButtonElement;
+			copyButton.replaceWith(button);
+			plugin.registerDomEvent(button, "click", () => { void navigator.clipboard.writeText(copyText); });
+		}
+	}
 }
 
 export async function getReference(codeblockLines: Array<string>, sourcePath: string, plugin: CodeStylerPlugin): Promise<Reference> {
@@ -53,8 +63,15 @@ export async function getReference(codeblockLines: Array<string>, sourcePath: st
 			reference.path = vaultPath;
 		if (!(await plugin.app.vault.adapter.exists(vaultPath)))
 			throw Error(`Local File does not exist at ${vaultPath}`);
-		const codeContent = (await plugin.app.vault.adapter.read(vaultPath)).trim();
-		const codeSectionInfo = getLineLimits(codeContent, referenceParameters);
+		const codeContent = (await plugin.app.vault.adapter.read(vaultPath)).replace(/\r\n?/g, "\n");
+		const codeSectionInfo = referenceParameters.lines
+			? {codeSection: codeContent, startLine: 1}
+			: getLineLimits(codeContent.trim(), referenceParameters);
+		if (referenceParameters.lines) {
+			reference.lines = referenceParameters.lines;
+			const sourceLines = codeContent.split("\n");
+			reference.copyText = reference.lines.map(([start, end]) => sourceLines.slice(start - 1, end).join("\n")).join("\n...\n");
+		}
 		reference.startLine = codeSectionInfo.startLine;
 		reference.code = ["```", referenceParameters.language," ",codeblockLines[0].substring(REFERENCE_CODEBLOCK.length).trim(), "\n", codeSectionInfo.codeSection, "\n", "```"].join("");
 	} catch (error) {
