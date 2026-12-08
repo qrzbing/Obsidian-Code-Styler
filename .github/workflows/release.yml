@@ -4,6 +4,10 @@ on:
   push:
     tags:
       - "*"
+    branches:
+      - code-ref
+    paths:
+      - .github/workflows/release.yml
 
 jobs:
   build:
@@ -23,8 +27,9 @@ jobs:
           cache: npm
 
       - name: Check release version
+        id: version
         env:
-          RELEASE_TAG: ${{ github.ref_name }}
+          RELEASE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
         run: |
           node <<'NODE'
           const fs = require("node:fs");
@@ -32,10 +37,12 @@ jobs:
           const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
           const lock = JSON.parse(fs.readFileSync("package-lock.json", "utf8"));
           const versions = JSON.parse(fs.readFileSync("versions.json", "utf8"));
-          if ([manifest.version, pkg.version, lock.version, lock.packages[""].version].some(version => version !== process.env.RELEASE_TAG)
+          const releaseVersion = process.env.RELEASE_TAG || manifest.version;
+          if ([manifest.version, pkg.version, lock.version, lock.packages[""].version].some(version => version !== releaseVersion)
             || versions[manifest.version] !== manifest.minAppVersion) {
             throw new Error("Release tag and version files must match");
           }
+          fs.appendFileSync(process.env.GITHUB_OUTPUT, `version=${releaseVersion}\n`);
           NODE
 
       - name: Install dependencies
@@ -54,16 +61,32 @@ jobs:
       - name: Build plugin
         run: npm run build
 
-      - name: Create release
+      - name: Publish release or sync its notes
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ github.ref_name }}
+          RELEASE_TAG: ${{ steps.version.outputs.version }}
         run: |
-          git for-each-ref --format='%(contents)' "refs/tags/$RELEASE_TAG" > "$RUNNER_TEMP/release-notes.md"
+          node <<'NODE'
+          const fs = require("node:fs");
+          const changelog = fs.readFileSync("CHANGELOG.md", "utf8");
+          const heading = `## [${process.env.RELEASE_TAG}]`;
+          const start = changelog.indexOf(heading);
+          if (start === -1) throw new Error("Release notes are missing from CHANGELOG.md");
+          const next = changelog.indexOf("\n## [", start + heading.length);
+          const notes = changelog.slice(changelog.indexOf("\n", start) + 1, next === -1 ? undefined : next).trim();
+          if (!notes) throw new Error("Release notes are empty");
+          fs.writeFileSync(`${process.env.RUNNER_TEMP}/release-notes.md`, notes + "\n");
+          NODE
 
-          gh release create "$RELEASE_TAG" \
-            --repo="$GITHUB_REPOSITORY" \
-            --title="$RELEASE_TAG" \
-            --notes-file="$RUNNER_TEMP/release-notes.md" \
-            --verify-tag \
-            main.js manifest.json styles.css
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            gh release create "$RELEASE_TAG" \
+              --repo="$GITHUB_REPOSITORY" \
+              --title="$RELEASE_TAG" \
+              --notes-file="$RUNNER_TEMP/release-notes.md" \
+              --verify-tag \
+              main.js manifest.json styles.css
+          else
+            gh release edit "$RELEASE_TAG" \
+              --repo="$GITHUB_REPOSITORY" \
+              --notes-file="$RUNNER_TEMP/release-notes.md"
+          fi
