@@ -80,7 +80,7 @@ export async function getReference(codeblockLines: Array<string>, sourcePath: st
 		if (referenceParameters.lines) {
 			reference.lines = referenceParameters.lines;
 			const sourceLines = codeContent.split("\n");
-			reference.copyText = reference.lines.map(([start, end]) => sourceLines.slice(start - 1, end).join("\n")).join("\n...\n");
+			reference.copyText = reference.lines.map(line => line === "..." ? line : sourceLines.slice(line[0] - 1, line[1]).join("\n")).join("\n");
 		}
 		reference.code = ["```", referenceParameters.language," ",codeblockLines[0].substring(REFERENCE_CODEBLOCK.length).trim(), "\n", codeContent, "\n", "```"].join("");
 	} catch (error) {

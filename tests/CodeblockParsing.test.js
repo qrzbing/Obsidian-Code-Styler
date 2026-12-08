@@ -90,20 +90,29 @@ describe("reference title links", () => {
 
 describe("reference line ranges", () => {
 	it.each([
-		['"1-3,5-10,20-29"', [[1,3],[5,10],[20,29]]],
-		['" 2, 5 - 8 "', [[2,2],[5,8]]],
+		['"1-3,5-10,20-29"', [[1,3],"...",[5,10],"...",[20,29]]],
+		['" 2, 5 - 8 "', [[2,2],"...",[5,8]]],
 		["7", [[7,7]]],
+		['",123-126"', ["...",[123,126]]],
+		['"123-126,"', [[123,126],"..."]],
+		['",123-126,"', ["...",[123,126],"..."]],
+		['"123-126,,140-142"', [[123,126],"...","...",[140,142]]],
+		['",,123-126,,"', ["...","...",[123,126],"...","..."]],
+		['","', ["..."]],
+		['",,"', ["...","..."]],
+		['" ,1-6 , , 10-20,50"', ["...",[1,6],"...","...",[10,20],"...",[50,50]]],
+		['"1 0 - 1 2"', [[10,12]]],
 	])("parses lines: %s", (value, ranges) => {
 		expect(parseReferenceParameters(`file: "@/example.py"\nlines: ${value}`).lines).toEqual(ranges);
 	});
 
-	it.each(['""', '"0"', '"5-2"', '"1-3,abc"'])("rejects malformed lines: %s", value => {
+	it.each(['""', '" "', '"   "', '"0"', '"5-2"', '"1-3,abc"', '",abc,"', '"..."', '"9007199254740992"'])("rejects malformed lines: %s", value => {
 		expect(() => parseReferenceParameters(`file: "@/example.py"\nlines: ${value}`)).toThrow("Invalid line range");
 	});
 
 	it("keeps the full source for highlighting and prepares only the selected copy text", async () => {
 		const reference = await getReference(referenceBlock(['lines: "1-3,5-10,20-29"']), "note.md", makePlugin());
-		expect(reference.lines).toEqual([[1,3],[5,10],[20,29]]);
+		expect(reference.lines).toEqual([[1,3],"...",[5,10],"...",[20,29]]);
 		expect(reference.code).toContain(`\n${source}\n`);
 		expect(reference.copyText).toBe([source.split("\n").slice(0,3).join("\n"), source.split("\n").slice(4,10).join("\n"), source.split("\n").slice(19,29).join("\n")].join("\n...\n"));
 	});
@@ -112,6 +121,19 @@ describe("reference line ranges", () => {
 		const reference = await getReference(referenceBlock(['lines: "1-2,4"']), "note.md", makePlugin("\r\n    indented\r\nhidden\r\nlast\r\n"));
 		expect(reference.copyText).toBe("\n    indented\n...\nlast");
 		expect(reference.code).toContain("\n\n    indented\nhidden\nlast\n");
+	});
+
+	it.each([
+		[",1-2", "...\nfirst\n"],
+		["1-2,", "first\n\n..."],
+		[",2,", "...\n\n..."],
+		[",1-2,,4,", "...\nfirst\n\n...\n...\nfourth\n..."],
+		[",,", "...\n..."],
+		["4,2-3,2", "fourth\n...\n\nthird\n...\n"],
+		["2-3,9-10", "\nthird\n...\n"],
+	])("copies each comma as one ellipsis without trimming source whitespace: %s", async (lines, expected) => {
+		const reference = await getReference(referenceBlock([`lines: "${lines}"`]), "note.md", makePlugin("first\n\nthird\nfourth"));
+		expect(reference.copyText).toBe(expected);
 	});
 
 	it("preserves the full source and whitespace when lines is omitted", async () => {
@@ -128,9 +150,9 @@ describe("reference line ranges", () => {
 	});
 
 	it("preserves source-number highlights and folding with lines and unsupported parameters", async () => {
-		const block = referenceBlock(['lines: "1-3,5-10,20-29"', "start: 13", "end: 15"]);
+		const block = referenceBlock(['lines: ",1-3,,5-10,20-29,"', "start: 13", "end: 15"]);
 		const {codeblocksParameters: [parameters]} = await parseCodeblockSource([...block.slice(0,-1), "```"], makePlugin(), "note.md");
-		expect(parameters.referenceLines).toEqual([[1,3],[5,10],[20,29]]);
+		expect(parameters.referenceLines).toEqual(["...",[1,3],"...","...",[5,10],"...",[20,29],"..."]);
 		expect(parameters.lineNumbers).toMatchObject({offset: 0, alwaysEnabled: true});
 		expect(parameters.fold.enabled).toBe(true);
 		expect(getLineClass(parameters, 23, "line 23")).toContain("code-styler-line-highlighted");
@@ -154,7 +176,7 @@ describe("reference line ranges", () => {
 		const staging = {querySelectorAll: () => [pre], querySelector: () => nativeButton, childNodes: [node], classList: {contains: () => true}};
 		const element = {replaceChildren: vi.fn(), classList: {toggle: vi.fn()}};
 		vi.stubGlobal("createDiv", () => staging);
-		const block = referenceBlock(['lines: "1-3,20-21"']);
+		const block = referenceBlock(['lines: ",1-3,,20-21,"']);
 		const context = {sourcePath: "note.md", getSectionInfo: () => ({text: [...block.slice(0,-1), "```"].join("\n"), lineStart: 0, lineEnd: block.length - 1})};
 		const render = vi.spyOn(MarkdownRenderer, "render").mockImplementation(async (_app, _code, target) => {
 			expect(target).toBe(staging);
@@ -167,7 +189,7 @@ describe("reference line ranges", () => {
 		vi.stubGlobal("navigator", {clipboard: {writeText}});
 		await referenceCodeblockProcessor(block.slice(1,-1).join("\n"), element, context, plugin);
 		expect(render).toHaveBeenCalled();
-		expect(remakeCodeblocks).toHaveBeenCalledWith([pre], [expect.objectContaining({referenceLines: [[1,3],[20,21]]})], "note.md", true, false, plugin);
+		expect(remakeCodeblocks).toHaveBeenCalledWith([pre], [expect.objectContaining({referenceLines: ["...",[1,3],"...","...",[20,21],"..."]})], "note.md", true, false, plugin);
 		expect(read).toHaveBeenCalledTimes(1);
 		expect(nativeButton.replaceWith).toHaveBeenCalledWith(button);
 		expect(element.classList.toggle).toHaveBeenCalledWith("code-styler-pre-parent",true);
@@ -176,7 +198,7 @@ describe("reference line ranges", () => {
 		const [target, event, copy] = plugin.registerDomEvent.mock.calls[0];
 		expect([target, event]).toEqual([button, "click"]);
 		copy();
-		expect(writeText).toHaveBeenCalledWith("line 1\nline 2\nline 3\n...\nline 20\nline 21");
+		expect(writeText).toHaveBeenCalledWith("...\nline 1\nline 2\nline 3\n...\n...\nline 20\nline 21\n...");
 	});
 
 	it("does not publish an older render after a newer render completes", async () => {

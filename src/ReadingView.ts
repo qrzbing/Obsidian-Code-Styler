@@ -246,13 +246,16 @@ function getPreClasses(codeblockParameters: CodeblockParameters, dynamic: boolea
 function decorateCodeblockLines(codeblockCodeElement: HTMLElement, codeblockParameters: CodeblockParameters, sourcePath: string, plugin: CodeStylerPlugin): void {
 	if (codeblockParameters.referenceLines) {
 		// Highlight the full file before selecting rows to preserve multiline token context.
-		const lines = getCodeblockLines(codeblockCodeElement,sourcePath,plugin,codeblockParameters.referenceLines);
-		codeblockParameters.referenceLines.forEach(([start, end], rangeIndex) => {
-			if (rangeIndex > 0) {
+		const ranges = codeblockParameters.referenceLines.filter((line): line is LineRange => line !== "...");
+		const lines = getCodeblockLines(codeblockCodeElement,sourcePath,plugin,ranges);
+		codeblockParameters.referenceLines.forEach(line => {
+			if (line === "...") {
 				const separator = createDiv({cls: "code-styler-line"});
 				separator.appendChild(createDiv({cls: "code-styler-line-text", text: "..."}));
 				codeblockCodeElement.appendChild(separator);
+				return;
 			}
+			const [start, end] = line;
 			for (let index = start - 1; index < Math.min(end, lines.length - 1); index++)
 				insertLineWrapper(codeblockCodeElement,codeblockParameters,index+1,lines[index],plugin.settings.currentTheme.settings.codeblock.lineNumbers);
 		});

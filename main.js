@@ -5890,9 +5890,14 @@ function parseReferenceParameters(source) {
     throw Error("No file specified");
   const referenceParameters = { filePath, language: (_e = (_d = passedParameters == null ? void 0 : passedParameters.language) != null ? _d : passedParameters == null ? void 0 : passedParameters.lang) != null ? _e : getLanguage(filePath) };
   if (typeof passedParameters.lines !== "undefined") {
-    referenceParameters.lines = String(passedParameters.lines).split(",").map((range) => {
+    const selection = String(passedParameters.lines).replace(/\s+/g, "");
+    if (!selection)
+      throw Error(`Invalid line range: ${passedParameters.lines}`);
+    referenceParameters.lines = selection.split(/(,)/).filter(Boolean).map((range) => {
       var _a3;
-      const match = /^(\d+)(?:\s*-\s*(\d+))?$/.exec(range.trim());
+      if (range === ",")
+        return "...";
+      const match = /^(\d+)(?:-(\d+))?$/.exec(range);
       if (!match)
         throw Error(`Invalid line range: ${range}`);
       const start = Number(match[1]);
@@ -18590,13 +18595,16 @@ function getPreClasses(codeblockParameters, dynamic) {
 }
 function decorateCodeblockLines(codeblockCodeElement, codeblockParameters, sourcePath, plugin) {
   if (codeblockParameters.referenceLines) {
-    const lines = getCodeblockLines(codeblockCodeElement, sourcePath, plugin, codeblockParameters.referenceLines);
-    codeblockParameters.referenceLines.forEach(([start, end], rangeIndex) => {
-      if (rangeIndex > 0) {
+    const ranges = codeblockParameters.referenceLines.filter((line) => line !== "...");
+    const lines = getCodeblockLines(codeblockCodeElement, sourcePath, plugin, ranges);
+    codeblockParameters.referenceLines.forEach((line) => {
+      if (line === "...") {
         const separator = createDiv({ cls: "code-styler-line" });
         separator.appendChild(createDiv({ cls: "code-styler-line-text", text: "..." }));
         codeblockCodeElement.appendChild(separator);
+        return;
       }
+      const [start, end] = line;
       for (let index2 = start - 1; index2 < Math.min(end, lines.length - 1); index2++)
         insertLineWrapper(codeblockCodeElement, codeblockParameters, index2 + 1, lines[index2], plugin.settings.currentTheme.settings.codeblock.lineNumbers);
     });
@@ -18756,7 +18764,7 @@ async function getReference(codeblockLines, sourcePath, plugin) {
     if (referenceParameters.lines) {
       reference.lines = referenceParameters.lines;
       const sourceLines = codeContent.split("\n");
-      reference.copyText = reference.lines.map(([start, end]) => sourceLines.slice(start - 1, end).join("\n")).join("\n...\n");
+      reference.copyText = reference.lines.map((line) => line === "..." ? line : sourceLines.slice(line[0] - 1, line[1]).join("\n")).join("\n");
     }
     reference.code = ["```", referenceParameters.language, " ", codeblockLines[0].substring(REFERENCE_CODEBLOCK.length).trim(), "\n", codeContent, "\n", "```"].join("");
   } catch (error) {

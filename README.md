@@ -314,7 +314,9 @@ lines: "1-3,5-10,20-29"
 ```
 ````
 
-Ranges are displayed in the order given, separated by a plain `...` line without a line number. Line numbers and highlights use the original source-file line numbers. Copying includes the displayed code and `...`, without line numbers. The existing title and folding parameters work as usual. Omitting `lines` displays the entire file, preserving leading and trailing whitespace and indentation.
+Ranges are displayed in the order given. Each comma produces one plain `...` line without a line number, including leading, trailing, and consecutive commas. For example, `lines: ",123-126,,140-142,"` adds one `...` before and after the selected code, and two between the ranges. A value containing only commas, such as `lines: ",,"`, displays only those `...` lines. Whitespace in the `lines` expression is ignored; empty or whitespace-only values are invalid.
+
+Line numbers and highlights use the original source-file line numbers. Copying includes the displayed code and `...`, without line numbers. The existing title and folding parameters work as usual. Omitting `lines` displays the entire file, preserving leading and trailing whitespace and indentation.
 
 By default, a local reference's header displays the filename and links to the original file inside the vault. Obsidian opens it with the registered file viewer, including VSCode Editor for its configured extensions. Explicit `title:` and `ref:` links keep their destinations, and remote references still link to the original website. Clicking a title link does not toggle folding. Long titles are shortened with an ellipsis to leave room for the buttons; hovering over the title shows its full text.
 

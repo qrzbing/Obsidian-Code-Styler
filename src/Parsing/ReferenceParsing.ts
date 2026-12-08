@@ -4,7 +4,7 @@ export interface Reference {
 	code: string;
 	language: string;
 	path: string;
-	lines?: Array<LineRange>;
+	lines?: Array<ReferenceLine>;
 	copyText?: string;
 	external?: {
 		id: string,
@@ -15,11 +15,12 @@ export interface Reference {
 }
 
 export type LineRange = [number, number];
+export type ReferenceLine = LineRange | "...";
 
 export interface ReferenceParameters {
 	filePath: string;
 	language: string;
-	lines?: Array<LineRange>;
+	lines?: Array<ReferenceLine>;
 }
 
 export interface ExternalReferenceInfo {
@@ -61,8 +62,13 @@ export function parseReferenceParameters(source: string): ReferenceParameters {
 		throw Error("No file specified");
 	const referenceParameters: ReferenceParameters = {filePath: filePath, language: passedParameters?.language ?? passedParameters?.lang ?? getLanguage(filePath)};
 	if (typeof passedParameters.lines !== "undefined") {
-		referenceParameters.lines = String(passedParameters.lines).split(",").map(range => {
-			const match = /^(\d+)(?:\s*-\s*(\d+))?$/.exec(range.trim());
+		const selection = String(passedParameters.lines).replace(/\s+/g, "");
+		if (!selection)
+			throw Error(`Invalid line range: ${passedParameters.lines}`);
+		referenceParameters.lines = selection.split(/(,)/).filter(Boolean).map<ReferenceLine>(range => {
+			if (range === ",")
+				return "...";
+			const match = /^(\d+)(?:-(\d+))?$/.exec(range);
 			if (!match)
 				throw Error(`Invalid line range: ${range}`);
 			const start = Number(match[1]);

@@ -20,6 +20,10 @@ See this project's [releases](/../../../releases).
 
 ## [Unreleased]
 
+### Added
+
+- Treat each comma in reference `lines` as one `...` line, including leading, trailing, and consecutive commas; ignore whitespace in the expression.
+
 ## [1.1.10] - 2026-12-08
 
 ### Fixed
