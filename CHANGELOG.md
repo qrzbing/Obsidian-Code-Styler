@@ -20,6 +20,8 @@ See this project's [releases](/../../../releases).
 
 ## [Unreleased]
 
+## [1.1.9] - 2026-12-08
+
 ### Removed
 
 - Remove the `start` and `end` reference parameters; use `lines` to select source ranges.
@@ -352,7 +354,8 @@ See this project's [releases](/../../../releases).
 - Updated [README](README.md).
 - Removed `none` language from supported languages since it is used by obsidian for codeblocks without a language
 
-[Unreleased]: /../../compare/1.1.8...HEAD
+[Unreleased]: /../../compare/1.1.9...HEAD
+[1.1.9]: /../../compare/1.1.8...1.1.9
 [1.1.8]: /../../compare/1.1.7...1.1.8
 [1.1.7]: /../../compare/1.1.6...1.1.7
 [1.1.6]: /../../compare/1.1.5...1.1.6
