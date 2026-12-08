@@ -8,6 +8,8 @@ import CodeStylerPlugin from "./main";
 import { SETTINGS_SOURCEPATH_PREFIX, TRANSITION_LENGTH } from "./Settings";
 import { CodeblockParameters, getFileContentLines, isCodeblockIgnored, isLanguageIgnored, parseCodeblockSource } from "./Parsing/CodeblockParsing";
 import { InlineCodeParameters, parseInlineCode } from "./Parsing/InlineCodeParsing";
+import { LineRange } from "./Parsing/ReferenceParsing";
+import { splitHighlightedLines } from "./Parsing/HighlightedLines";
 import { createHeader, createInlineOpener, getLineClass as getLineClasses } from "./CodeblockDecorating";
 
 export async function readingViewCodeblockDecoratingPostProcessor(element: HTMLElement, {sourcePath,getSectionInfo,frontmatter}: {sourcePath: string, getSectionInfo: (element: HTMLElement) => MarkdownSectionInformation | null, frontmatter: FrontMatterCache | undefined}, plugin: CodeStylerPlugin, editingEmbeds = false) {
@@ -108,7 +110,7 @@ async function retriggerProcessor(element: HTMLElement, context: {sourcePath: st
 	}
 }
 
-async function remakeCodeblocks(codeblockPreElements: Array<HTMLElement>, codeblocksParameters: Array<CodeblockParameters>, sourcePath: string, dynamic: boolean, skipStyled: boolean, plugin: CodeStylerPlugin) {
+export async function remakeCodeblocks(codeblockPreElements: Array<HTMLElement>, codeblocksParameters: Array<CodeblockParameters>, sourcePath: string, dynamic: boolean, skipStyled: boolean, plugin: CodeStylerPlugin) {
 	if (codeblockPreElements.length !== codeblocksParameters.length)
 		return;
 	for (const [key,codeblockPreElement] of Array.from(codeblockPreElements).entries()) {
@@ -237,7 +239,7 @@ function getPreClasses(codeblockParameters: CodeblockParameters, dynamic: boolea
 function decorateCodeblockLines(codeblockCodeElement: HTMLElement, codeblockParameters: CodeblockParameters, sourcePath: string, plugin: CodeStylerPlugin): void {
 	if (codeblockParameters.referenceLines) {
 		// Highlight the full file before selecting rows to preserve multiline token context.
-		const lines = getCodeblockLines(codeblockCodeElement,sourcePath,plugin);
+		const lines = getCodeblockLines(codeblockCodeElement,sourcePath,plugin,codeblockParameters.referenceLines);
 		codeblockParameters.referenceLines.forEach(([start, end], rangeIndex) => {
 			if (rangeIndex > 0) {
 				const separator = createDiv({cls: "code-styler-line"});
@@ -266,40 +268,25 @@ function decorateCodeblockLines(codeblockCodeElement: HTMLElement, codeblockPara
 			insertLineWrapper(codeblockCodeElement,codeblockParameters,index+1,line,plugin.settings.currentTheme.settings.codeblock.lineNumbers);
 	});
 }
-function getCodeblockLines(codeblockCodeElement: HTMLElement, sourcePath: string, plugin: CodeStylerPlugin): Array<string> {
-	const htmlTree = fromHtml(codeblockCodeElement.innerHTML.replace(/\n/g,"<br>"),{fragment: true});
-	let codeblockHTML = codeblockCodeElement.innerHTML;
-	visitParents(htmlTree,["text","element"],(node,ancestors)=>{
-		if (node.type === "element" && node.tagName === "br") {
-			if (ancestors.length >= 2) {
-				codeblockHTML = codeblockHTML.replace(/\n/,ancestors.slice(1).reduce((result,element)=>{
-					const elementCopy = structuredClone(element);
-					elementCopy.children = [];
-					const splitTag = toHtml(elementCopy).split(/(?<=>)(?=<\/)/);
-					return splitTag.splice(-1)+result+splitTag.join("");
-				},"<br>"));
-			} else
-				codeblockHTML = codeblockHTML.replace(/\n/,"<br>");
-		}
-	});
-	const splitHtmlTree = fromHtml(codeblockHTML,{fragment: true});
-	visitParents(splitHtmlTree,["element"],(node)=>{
-		if (node.type === "element" && Array.isArray(node.properties.className) && node.properties?.className?.includes("comment")) {
-			node.children = node.children.reduce((result: Array<ElementContent>, child: ElementContent): Array<ElementContent> => {
-				if (child.type !== "text")
-					result.push(child);
-				else
-					result = convertCommentLinks(result,child.value,sourcePath,plugin);
-				return result;
-			},[]);
-		}
-	});
-	codeblockHTML = toHtml(splitHtmlTree);
-	let codeblockLines = codeblockHTML.split("<br>");
-	if (codeblockLines.length === 1)
-		codeblockLines = ["",""];
+function getCodeblockLines(codeblockCodeElement: HTMLElement, sourcePath: string, plugin: CodeStylerPlugin, ranges?: Array<LineRange>): Array<string> {
+	const {lines, lineCount} = splitHighlightedLines(codeblockCodeElement.innerHTML,ranges);
+	const codeblockLines = new Array<string>(lineCount);
+	for (const [lineNumber, tree] of lines) {
+		visitParents(tree,["element"],(node)=>{
+			if (node.type === "element" && Array.isArray(node.properties.className) && node.properties.className.includes("comment")) {
+				node.children = node.children.reduce((result: Array<ElementContent>, child: ElementContent): Array<ElementContent> => {
+					if (child.type !== "text")
+						result.push(child);
+					else
+						result = convertCommentLinks(result,child.value,sourcePath,plugin);
+					return result;
+				},[]);
+			}
+		});
+		codeblockLines[lineNumber-1] = toHtml(tree);
+	}
 	codeblockCodeElement.innerHTML = "";
-	return codeblockLines;
+	return lineCount === 1 ? ["",""] : codeblockLines;
 }
 function convertCommentLinks(result: Array<ElementContent>, commentText: string, sourcePath: string, plugin: CodeStylerPlugin): Array<ElementContent> {
 	const linkMatches = [...commentText.matchAll(/(?:\[\[[^\]|\r\n]+?(?:\|[^\]|\r\n]+?)?\]\]|\[.*?\]\(.+\))/g)].reverse();

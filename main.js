@@ -5888,7 +5888,7 @@ function parseReferenceParameters(source) {
   const filePath = (_c = (_b = (_a2 = passedParameters == null ? void 0 : passedParameters.filePath) != null ? _a2 : passedParameters == null ? void 0 : passedParameters.file) != null ? _b : passedParameters == null ? void 0 : passedParameters.path) != null ? _c : passedParameters == null ? void 0 : passedParameters.link;
   if (typeof filePath === "undefined")
     throw Error("No file specified");
-  const referenceParameters = { filePath, language: (_e = (_d = passedParameters == null ? void 0 : passedParameters.language) != null ? _d : passedParameters == null ? void 0 : passedParameters.lang) != null ? _e : getLanguage(filePath), start: null, end: null };
+  const referenceParameters = { filePath, language: (_e = (_d = passedParameters == null ? void 0 : passedParameters.language) != null ? _d : passedParameters == null ? void 0 : passedParameters.lang) != null ? _e : getLanguage(filePath) };
   if (typeof passedParameters.lines !== "undefined") {
     referenceParameters.lines = String(passedParameters.lines).split(",").map((range) => {
       var _a3;
@@ -5901,9 +5901,6 @@ function parseReferenceParameters(source) {
         throw Error(`Invalid line range: ${range}`);
       return [start, end];
     });
-  } else {
-    referenceParameters.start = getLineIdentifier(passedParameters.start);
-    referenceParameters.end = getLineIdentifier(passedParameters.end);
   }
   return referenceParameters;
 }
@@ -5977,64 +5974,6 @@ function getLanguage(filePath) {
   if (filePath.startsWith("[[") && filePath.endsWith("]]"))
     filePath = filePath.slice(2, -2);
   return filePath.slice((filePath.lastIndexOf(".") - 1 >>> 0) + 2);
-}
-function getLineLimits(codeContent, referenceParameters) {
-  var _a2, _b, _c, _d, _e;
-  try {
-    const lines = codeContent.split("\n");
-    let startIndex;
-    let endIndex;
-    if (referenceParameters.start === null)
-      startIndex = 0;
-    else if (typeof referenceParameters.start === "number")
-      startIndex = referenceParameters.start - 1;
-    else if (((_a2 = referenceParameters.start) == null ? void 0 : _a2.startsWith("/")) && ((_b = referenceParameters.start) == null ? void 0 : _b.endsWith("/"))) {
-      const startRegex = new RegExp(referenceParameters.start.replace(/^\/(.*)\/$/, "$1"));
-      startIndex = lines.findIndex((line) => startRegex.test(line));
-    } else
-      startIndex = lines.findIndex((line) => line.indexOf(referenceParameters.start) > -1);
-    if (referenceParameters.end === null)
-      endIndex = lines.length - 1;
-    else if (typeof referenceParameters.end === "number")
-      endIndex = referenceParameters.end - 1;
-    else if (((_c = referenceParameters.end) == null ? void 0 : _c.startsWith("/")) && ((_d = referenceParameters.end) == null ? void 0 : _d.endsWith("/"))) {
-      const endRegex = new RegExp(referenceParameters.end.replace(/^\/(.*)\/$/, "$1"));
-      endIndex = lines.findIndex((line) => endRegex.test(line));
-    } else if ((_e = referenceParameters.end) == null ? void 0 : _e.startsWith("+"))
-      endIndex = startIndex + Number(referenceParameters.end.slice(1));
-    else
-      endIndex = lines.findIndex((line) => line.indexOf(referenceParameters.end) > -1);
-    if (startIndex > endIndex)
-      throw Error("Specified Start line is afterthe specified End line");
-    else if (startIndex === -1)
-      throw Error("Start line could not be found");
-    else if (endIndex === -1)
-      throw Error("End line could not be found");
-    return { codeSection: lines.slice(startIndex, endIndex + 1).join("\n"), startLine: startIndex + 1 };
-  } catch (error) {
-    throw Error(error);
-  }
-}
-function getLineIdentifier(lineIdentifier) {
-  if (typeof lineIdentifier === "undefined")
-    return null;
-  else if (typeof lineIdentifier === "number")
-    return lineIdentifier;
-  else if (/^\/(.*)\/$/.test(lineIdentifier)) {
-    try {
-      return new RegExp(lineIdentifier.replace(/^\/(.*)\/$/, "$1"));
-    } catch (e2) {
-      throw Error("Invalid Regular Expression");
-    }
-  } else if (/".*"/.test(lineIdentifier))
-    return lineIdentifier.substring(1, lineIdentifier.length - 1);
-  else if (/'.*'/.test(lineIdentifier))
-    return lineIdentifier.substring(1, lineIdentifier.length - 1);
-  else if (/\D/.test(lineIdentifier))
-    return lineIdentifier;
-  else if (/\d+/.test(lineIdentifier))
-    return parseInt(lineIdentifier);
-  return null;
 }
 function timeStamp() {
   const date = /* @__PURE__ */ new Date();
@@ -18219,6 +18158,67 @@ function parseInlineCodeParameterString(parameterString, inlineCodeParameters) {
     inlineCodeParameters.icon = true;
 }
 
+// src/Parsing/HighlightedLines.ts
+function splitHighlightedLines(html5, ranges) {
+  const tree = fromHtml(html5, { fragment: true });
+  const selection = ranges == null ? void 0 : ranges.slice().sort((a2, b2) => a2[0] - b2[0]);
+  const lines = /* @__PURE__ */ new Map();
+  const ancestors = [];
+  const copies = /* @__PURE__ */ new Map();
+  let lineNumber = 1;
+  let rangeIndex = 0;
+  function getParent() {
+    while (selection && rangeIndex < selection.length && selection[rangeIndex][1] < lineNumber)
+      rangeIndex++;
+    if (selection && (!selection[rangeIndex] || selection[rangeIndex][0] > lineNumber))
+      return;
+    let parent = lines.get(lineNumber);
+    if (!parent) {
+      parent = { type: "root", children: [] };
+      lines.set(lineNumber, parent);
+    }
+    for (const ancestor of ancestors) {
+      let copy = copies.get(ancestor);
+      if (!copy) {
+        copy = { ...ancestor, children: [] };
+        copies.set(ancestor, copy);
+        parent.children.push(copy);
+      }
+      parent = copy;
+    }
+    return parent;
+  }
+  function nextLine() {
+    lineNumber++;
+    copies.clear();
+    getParent();
+  }
+  function visit(node) {
+    var _a2;
+    if (node.type === "text") {
+      const fragments = node.value.split("\n");
+      fragments.forEach((value, index2) => {
+        var _a3;
+        if (index2 > 0)
+          nextLine();
+        if (value !== "")
+          (_a3 = getParent()) == null ? void 0 : _a3.children.push({ ...node, value });
+      });
+    } else if (node.type === "element" && node.tagName === "br")
+      nextLine();
+    else if (node.type === "element") {
+      ancestors.push(node);
+      getParent();
+      node.children.forEach(visit);
+      ancestors.pop();
+    } else
+      (_a2 = getParent()) == null ? void 0 : _a2.children.push(node);
+  }
+  getParent();
+  tree.children.forEach(visit);
+  return { lines, lineCount: lineNumber };
+}
+
 // src/CodeblockDecorating.ts
 var import_obsidian4 = require("obsidian");
 function createHeader(codeblockParameters, themeSettings, sourcePath, plugin) {
@@ -18582,7 +18582,7 @@ function getPreClasses(codeblockParameters, dynamic) {
 }
 function decorateCodeblockLines(codeblockCodeElement, codeblockParameters, sourcePath, plugin) {
   if (codeblockParameters.referenceLines) {
-    const lines = getCodeblockLines(codeblockCodeElement, sourcePath, plugin);
+    const lines = getCodeblockLines(codeblockCodeElement, sourcePath, plugin, codeblockParameters.referenceLines);
     codeblockParameters.referenceLines.forEach(([start, end], rangeIndex) => {
       if (rangeIndex > 0) {
         const separator = createDiv({ cls: "code-styler-line" });
@@ -18608,41 +18608,25 @@ function decorateCodeblockLines(codeblockCodeElement, codeblockParameters, sourc
       insertLineWrapper(codeblockCodeElement, codeblockParameters, index2 + 1, line, plugin.settings.currentTheme.settings.codeblock.lineNumbers);
   });
 }
-function getCodeblockLines(codeblockCodeElement, sourcePath, plugin) {
-  const htmlTree = fromHtml(codeblockCodeElement.innerHTML.replace(/\n/g, "<br>"), { fragment: true });
-  let codeblockHTML = codeblockCodeElement.innerHTML;
-  visitParents(htmlTree, ["text", "element"], (node, ancestors) => {
-    if (node.type === "element" && node.tagName === "br") {
-      if (ancestors.length >= 2) {
-        codeblockHTML = codeblockHTML.replace(/\n/, ancestors.slice(1).reduce((result, element3) => {
-          const elementCopy = structuredClone(element3);
-          elementCopy.children = [];
-          const splitTag = toHtml(elementCopy).split(/(?<=>)(?=<\/)/);
-          return splitTag.splice(-1) + result + splitTag.join("");
-        }, "<br>"));
-      } else
-        codeblockHTML = codeblockHTML.replace(/\n/, "<br>");
-    }
-  });
-  const splitHtmlTree = fromHtml(codeblockHTML, { fragment: true });
-  visitParents(splitHtmlTree, ["element"], (node) => {
-    var _a2, _b;
-    if (node.type === "element" && Array.isArray(node.properties.className) && ((_b = (_a2 = node.properties) == null ? void 0 : _a2.className) == null ? void 0 : _b.includes("comment"))) {
-      node.children = node.children.reduce((result, child) => {
-        if (child.type !== "text")
-          result.push(child);
-        else
-          result = convertCommentLinks(result, child.value, sourcePath, plugin);
-        return result;
-      }, []);
-    }
-  });
-  codeblockHTML = toHtml(splitHtmlTree);
-  let codeblockLines = codeblockHTML.split("<br>");
-  if (codeblockLines.length === 1)
-    codeblockLines = ["", ""];
+function getCodeblockLines(codeblockCodeElement, sourcePath, plugin, ranges) {
+  const { lines, lineCount } = splitHighlightedLines(codeblockCodeElement.innerHTML, ranges);
+  const codeblockLines = new Array(lineCount);
+  for (const [lineNumber, tree] of lines) {
+    visitParents(tree, ["element"], (node) => {
+      if (node.type === "element" && Array.isArray(node.properties.className) && node.properties.className.includes("comment")) {
+        node.children = node.children.reduce((result, child) => {
+          if (child.type !== "text")
+            result.push(child);
+          else
+            result = convertCommentLinks(result, child.value, sourcePath, plugin);
+          return result;
+        }, []);
+      }
+    });
+    codeblockLines[lineNumber - 1] = toHtml(tree);
+  }
   codeblockCodeElement.innerHTML = "";
-  return codeblockLines;
+  return lineCount === 1 ? ["", ""] : codeblockLines;
 }
 function convertCommentLinks(result, commentText, sourcePath, plugin) {
   const linkMatches = [...commentText.matchAll(/(?:\[\[[^\]|\r\n]+?(?:\|[^\]|\r\n]+?)?\]\]|\[.*?\]\(.+\))/g)].reverse();
@@ -18698,19 +18682,30 @@ var executeCodeMutationObserver = new MutationObserver((mutations) => {
 });
 
 // src/Referencing.ts
+var referenceRenders = /* @__PURE__ */ new WeakMap();
 async function referenceCodeblockProcessor(source, codeblockElement, context, plugin) {
+  var _a2;
   const codeblockSectionInfo = context.getSectionInfo(codeblockElement);
   if (codeblockSectionInfo === null)
     throw Error("Could not retrieve codeblock information");
   const codeblockLines = [codeblockSectionInfo.text.split("\n")[codeblockSectionInfo.lineStart], ...source.split("\n")];
   if (codeblockLines[codeblockLines.length - 1] !== "")
     codeblockLines.push("");
+  const renderingContainer = createDiv();
+  referenceRenders.set(codeblockElement, renderingContainer);
   const reference = await getReference(codeblockLines, context.sourcePath, plugin);
-  await import_obsidian6.MarkdownRenderer.render(plugin.app, reference.code, codeblockElement, context.sourcePath, plugin);
-  await renderSpecificReadingSection(Array.from(codeblockElement.querySelectorAll("pre:not(.frontmatter)")), context.sourcePath, codeblockSectionInfo, plugin);
+  if (referenceRenders.get(codeblockElement) !== renderingContainer)
+    return;
+  await import_obsidian6.MarkdownRenderer.render(plugin.app, reference.code, renderingContainer, context.sourcePath, plugin);
+  if (referenceRenders.get(codeblockElement) !== renderingContainer)
+    return;
+  const parameters = adjustReference(parseCodeblockParameters((_a2 = getParameterLine(codeblockLines)) != null ? _a2 : "", plugin.settings.currentTheme), reference, plugin);
+  await remakeCodeblocks(Array.from(renderingContainer.querySelectorAll("pre:not(.frontmatter)")), [parameters], context.sourcePath, true, false, plugin);
+  if (referenceRenders.get(codeblockElement) !== renderingContainer)
+    return;
   const copyText = reference.copyText;
   if (typeof copyText !== "undefined") {
-    const copyButton = codeblockElement.querySelector("pre > button.copy-code-button");
+    const copyButton = renderingContainer.querySelector("pre > button.copy-code-button");
     if (copyButton) {
       const button = copyButton.cloneNode(true);
       copyButton.replaceWith(button);
@@ -18719,12 +18714,14 @@ async function referenceCodeblockProcessor(source, codeblockElement, context, pl
       });
     }
   }
+  codeblockElement.classList.toggle("code-styler-pre-parent", renderingContainer.classList.contains("code-styler-pre-parent"));
+  codeblockElement.replaceChildren(...Array.from(renderingContainer.childNodes));
+  referenceRenders.delete(codeblockElement);
 }
 async function getReference(codeblockLines, sourcePath, plugin) {
   const reference = {
     code: "",
     language: "",
-    startLine: 1,
     path: ""
   };
   try {
@@ -18748,14 +18745,12 @@ async function getReference(codeblockLines, sourcePath, plugin) {
     if (!await plugin.app.vault.adapter.exists(vaultPath))
       throw Error(`Local File does not exist at ${vaultPath}`);
     const codeContent = (await plugin.app.vault.adapter.read(vaultPath)).replace(/\r\n?/g, "\n");
-    const codeSectionInfo = referenceParameters.lines ? { codeSection: codeContent, startLine: 1 } : getLineLimits(codeContent.trim(), referenceParameters);
     if (referenceParameters.lines) {
       reference.lines = referenceParameters.lines;
       const sourceLines = codeContent.split("\n");
       reference.copyText = reference.lines.map(([start, end]) => sourceLines.slice(start - 1, end).join("\n")).join("\n...\n");
     }
-    reference.startLine = codeSectionInfo.startLine;
-    reference.code = ["```", referenceParameters.language, " ", codeblockLines[0].substring(REFERENCE_CODEBLOCK.length).trim(), "\n", codeSectionInfo.codeSection, "\n", "```"].join("");
+    reference.code = ["```", referenceParameters.language, " ", codeblockLines[0].substring(REFERENCE_CODEBLOCK.length).trim(), "\n", codeContent, "\n", "```"].join("");
   } catch (error) {
     reference.code = `> [!error] ${(error instanceof Error ? error.message : String(error)).replace(/\n/g, "\n>")}`;
   }
@@ -19004,7 +18999,7 @@ async function pluginAdjustParameters(codeblockParameters, plugin, plugins, code
   if (codeblockParameters.language === "reference") {
     if (typeof sourcePath === "undefined")
       throw Error("Reference block has undefined sourcePath");
-    codeblockParameters = await adjustReference(codeblockParameters, codeblockLines, sourcePath, plugin);
+    codeblockParameters = adjustReference(codeblockParameters, await getReference(codeblockLines, sourcePath, plugin), plugin);
   } else if (codeblockParameters.language === "preview")
     codeblockParameters = await (typeof sourcePath !== "undefined" ? pluginAdjustPreviewCode(codeblockParameters, plugins, codeblockLines, sourcePath) : pluginAdjustPreviewCode(codeblockParameters, plugins, codeblockLines));
   else if (codeblockParameters.language === "include")
@@ -19014,16 +19009,12 @@ async function pluginAdjustParameters(codeblockParameters, plugin, plugins, code
   codeblockParameters = pluginAdjustExecuteCode(codeblockParameters, plugins, codeblockLines);
   return codeblockParameters;
 }
-async function adjustReference(codeblockParameters, codeblockLines, sourcePath, plugin) {
+function adjustReference(codeblockParameters, reference, plugin) {
   var _a2, _b, _c, _d, _e, _f, _g, _h, _i;
-  const reference = await getReference(codeblockLines, sourcePath, plugin);
   if (reference.lines) {
     codeblockParameters.referenceLines = reference.lines;
     codeblockParameters.lineNumbers.offset = 0;
     codeblockParameters.lineNumbers.alwaysEnabled = !codeblockParameters.lineNumbers.alwaysDisabled;
-  } else if (!codeblockParameters.lineNumbers.alwaysDisabled && !codeblockParameters.lineNumbers.alwaysEnabled) {
-    codeblockParameters.lineNumbers.offset = reference.startLine - 1;
-    codeblockParameters.lineNumbers.alwaysEnabled = Boolean(reference.startLine !== 1);
   }
   if (codeblockParameters.title === "")
     codeblockParameters.title = (_c = (_b = (_a2 = reference.external) == null ? void 0 : _a2.info) == null ? void 0 : _b.title) != null ? _c : (0, import_path.basename)(reference.path);

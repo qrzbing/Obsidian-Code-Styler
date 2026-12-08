@@ -20,6 +20,16 @@ See this project's [releases](/../../../releases).
 
 ## [Unreleased]
 
+### Removed
+
+- Remove the `start` and `end` reference parameters; use `lines` to select source ranges.
+
+### Fixed
+
+- Preserve leading and trailing whitespace and indentation when referencing an entire file without `lines`.
+- Display reference ranges only after highlighting and selection are complete, without briefly showing the full file.
+- Avoid repeated source reads and quadratic highlighted-HTML splitting when rendering long references.
+
 ## [1.1.8] - 2026-11-30
 
 ### Added

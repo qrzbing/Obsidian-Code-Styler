@@ -3,7 +3,7 @@ import { parseCodeblockParameters } from "../src/Parsing/CodeblockParsing";
 import { parseInlineCode } from "../src/Parsing/InlineCodeParsing";
 import { DEFAULT_SETTINGS } from "../src/Settings";
 
-vi.mock("../src/ReadingView", () => ({renderSpecificReadingSection: vi.fn()}));
+vi.mock("../src/ReadingView", () => ({remakeCodeblocks: vi.fn()}));
 
 describe("quoted code parameters", () => {
 	it.each([

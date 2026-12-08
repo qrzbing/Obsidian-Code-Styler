@@ -1,7 +1,6 @@
 import { parseYaml, requestUrl } from "obsidian";
 
 export interface Reference {
-	startLine: number;
 	code: string;
 	language: string;
 	path: string;
@@ -15,14 +14,11 @@ export interface Reference {
 	}
 }
 
-type LineIdentifier = null | string | number | RegExp;
 export type LineRange = [number, number];
 
 export interface ReferenceParameters {
 	filePath: string;
 	language: string;
-	start: LineIdentifier;
-	end: LineIdentifier;
 	lines?: Array<LineRange>;
 }
 
@@ -51,8 +47,6 @@ interface PassedParameters {
 	link?: string;
 	language?: string;
 	lang?: string;
-	start?: string | number;
-	end?: string | number;
 	lines?: string | number;
 }
 
@@ -65,7 +59,7 @@ export function parseReferenceParameters(source: string): ReferenceParameters {
 	const filePath = passedParameters?.filePath ?? passedParameters?.file ?? passedParameters?.path ?? passedParameters?.link;
 	if (typeof filePath === "undefined")
 		throw Error("No file specified");
-	const referenceParameters: ReferenceParameters = {filePath: filePath, language: passedParameters?.language ?? passedParameters?.lang ?? getLanguage(filePath), start: null, end: null};
+	const referenceParameters: ReferenceParameters = {filePath: filePath, language: passedParameters?.language ?? passedParameters?.lang ?? getLanguage(filePath)};
 	if (typeof passedParameters.lines !== "undefined") {
 		referenceParameters.lines = String(passedParameters.lines).split(",").map(range => {
 			const match = /^(\d+)(?:\s*-\s*(\d+))?$/.exec(range.trim());
@@ -77,9 +71,6 @@ export function parseReferenceParameters(source: string): ReferenceParameters {
 				throw Error(`Invalid line range: ${range}`);
 			return [start, end];
 		});
-	} else {
-		referenceParameters.start = getLineIdentifier(passedParameters.start);
-		referenceParameters.end = getLineIdentifier(passedParameters.end);
 	}
 	return referenceParameters;
 }
@@ -155,65 +146,6 @@ function getLanguage(filePath: string): string {
 	if (filePath.startsWith("[[") && filePath.endsWith("]]"))
 		filePath = filePath.slice(2, -2);
 	return filePath.slice((filePath.lastIndexOf(".") - 1 >>> 0) + 2);
-}
-
-export function getLineLimits(codeContent: string, referenceParameters: ReferenceParameters): { codeSection: string, startLine: number } {
-	try {
-		const lines = codeContent.split("\n");
-		let startIndex: number;
-		let endIndex: number;
-		if (referenceParameters.start === null)
-			startIndex = 0;
-		else if (typeof referenceParameters.start === "number")
-			startIndex = referenceParameters.start - 1;
-		else if ((referenceParameters.start as string)?.startsWith("/") && (referenceParameters.start as string)?.endsWith("/")) {
-			const startRegex = new RegExp((referenceParameters.start as string).replace(/^\/(.*)\/$/, "$1"));
-			startIndex = lines.findIndex((line) => startRegex.test(line));
-		} else
-			startIndex = lines.findIndex((line) => line.indexOf(referenceParameters.start as string) > -1);
-		if (referenceParameters.end === null)
-			endIndex = lines.length - 1;
-		else if (typeof referenceParameters.end === "number")
-			endIndex = referenceParameters.end - 1;
-		else if ((referenceParameters.end as string)?.startsWith("/") && (referenceParameters.end as string)?.endsWith("/")) {
-			const endRegex = new RegExp((referenceParameters.end as string).replace(/^\/(.*)\/$/, "$1"));
-			endIndex = lines.findIndex((line) => endRegex.test(line));
-		} else if ((referenceParameters.end as string)?.startsWith("+"))
-			endIndex = startIndex + Number((referenceParameters.end as string).slice(1));
-		else
-			endIndex = lines.findIndex((line) => line.indexOf(referenceParameters.end as string) > -1);
-		if (startIndex > endIndex)
-			throw Error("Specified Start line is afterthe specified End line");
-		else if (startIndex === -1)
-			throw Error("Start line could not be found");
-		else if (endIndex === -1)
-			throw Error("End line could not be found");
-		return { codeSection: lines.slice(startIndex, endIndex + 1).join("\n"), startLine: startIndex + 1 };
-	} catch (error) {
-		throw Error(error);
-	}
-}
-
-function getLineIdentifier(lineIdentifier: string | number | undefined): LineIdentifier {
-	if (typeof lineIdentifier === "undefined")
-		return null;
-	else if (typeof lineIdentifier === "number")
-		return lineIdentifier;
-	else if (/^\/(.*)\/$/.test(lineIdentifier)) { // Regex
-		try {
-			return new RegExp(lineIdentifier.replace(/^\/(.*)\/$/, "$1"));
-		} catch {
-			throw Error("Invalid Regular Expression");
-		}
-	}  else if (/".*"/.test(lineIdentifier)) // Plain Text
-		return lineIdentifier.substring(1,lineIdentifier.length-1);
-	else if (/'.*'/.test(lineIdentifier)) // Plain Text
-		return lineIdentifier.substring(1,lineIdentifier.length-1);
-	else if (/\D/.test(lineIdentifier)) // Plain Text //TODO (@mayurankv) Should this be \D+ ??
-		return lineIdentifier;
-	else if (/\d+/.test(lineIdentifier)) // Plain Number
-		return parseInt(lineIdentifier);
-	return null;
 }
 
 export function timeStamp(): string {

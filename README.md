@@ -305,9 +305,7 @@ You can set the local path or remote link using the parameters: `file`, `path`, 
 
 The language of the file is automatically inferred from the file-ending but you can also pass a `language` or `lang` parameter to specify the language for the syntax highlighting and codeblock header.
 
-Some files are very large so you can also set the lines at which the file should be displayed by `start` and `end`. These can be set to numbers, words (for which the first matching line will be returned) or regex (where again the first matching line will be returned). The `end` parameter can also be set to a relative amount like `end: +10` with `start: 980` to display lines `980` through `990`.
-
-Use `lines` to display individual lines or multiple inclusive ranges in one codeblock:
+Use `lines` in the YAML body of a `reference` codeblock to display individual lines or multiple inclusive ranges:
 
 ````md
 ```reference hl:2,7,23 fold
@@ -316,7 +314,7 @@ lines: "1-3,5-10,20-29"
 ```
 ````
 
-Ranges are displayed in the order given, separated by a plain `...` line without a line number. Line numbers and highlights use the original source-file line numbers. Copying includes the displayed code and `...`, without line numbers. The existing title and folding parameters work as usual. `lines` takes precedence over `start` and `end`; omitting it keeps the existing behavior.
+Ranges are displayed in the order given, separated by a plain `...` line without a line number. Line numbers and highlights use the original source-file line numbers. Copying includes the displayed code and `...`, without line numbers. The existing title and folding parameters work as usual. Omitting `lines` displays the entire file, preserving leading and trailing whitespace and indentation.
 
 ### External References
 

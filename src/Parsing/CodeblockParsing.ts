@@ -162,7 +162,7 @@ async function pluginAdjustParameters(codeblockParameters: CodeblockParameters, 
 	if (codeblockParameters.language === "reference") {
 		if (typeof sourcePath === "undefined")
 			throw Error("Reference block has undefined sourcePath");
-		codeblockParameters = await adjustReference(codeblockParameters, codeblockLines, sourcePath, plugin);
+		codeblockParameters = adjustReference(codeblockParameters, await getReference(codeblockLines, sourcePath, plugin), plugin);
 	}  else if (codeblockParameters.language === "preview")
 		codeblockParameters = await (typeof sourcePath !== "undefined"?pluginAdjustPreviewCode(codeblockParameters,plugins,codeblockLines,sourcePath):pluginAdjustPreviewCode(codeblockParameters,plugins,codeblockLines));
 	else if (codeblockParameters.language === "include")
@@ -172,15 +172,11 @@ async function pluginAdjustParameters(codeblockParameters: CodeblockParameters, 
 	codeblockParameters = pluginAdjustExecuteCode(codeblockParameters,plugins,codeblockLines);
 	return codeblockParameters;
 }
-async function adjustReference(codeblockParameters: CodeblockParameters, codeblockLines: Array<string>, sourcePath: string, plugin: CodeStylerPlugin): Promise<CodeblockParameters> {
-	const reference = await getReference(codeblockLines, sourcePath, plugin);
+export function adjustReference(codeblockParameters: CodeblockParameters, reference: Reference, plugin: CodeStylerPlugin): CodeblockParameters {
 	if (reference.lines) {
 		codeblockParameters.referenceLines = reference.lines;
 		codeblockParameters.lineNumbers.offset = 0;
 		codeblockParameters.lineNumbers.alwaysEnabled = !codeblockParameters.lineNumbers.alwaysDisabled;
-	} else if (!codeblockParameters.lineNumbers.alwaysDisabled && !codeblockParameters.lineNumbers.alwaysEnabled) {
-		codeblockParameters.lineNumbers.offset = reference.startLine - 1;
-		codeblockParameters.lineNumbers.alwaysEnabled = Boolean(reference.startLine !== 1);
 	}
 	if (codeblockParameters.title === "")
 		codeblockParameters.title = reference.external?.info?.title ?? basename(reference.path);
@@ -411,7 +407,7 @@ function parseRegexExcludedLanguages(excludedLanguagesString: string): Array<Reg
 	return excludedLanguagesString.split(",").map(regexLanguage => new RegExp(`^${regexLanguage.trim().replace(/\*/g,".+")}$`,"i"));
 }
 
-function getParameterLine(codeblockLines: Array<string>): string | undefined {
+export function getParameterLine(codeblockLines: Array<string>): string | undefined {
 	let openingCodeblockLine = getOpeningLine(codeblockLines);
 	if (openingCodeblockLine && (openingCodeblockLine !== codeblockLines[0] || />\s*(?:[`~])/.test(openingCodeblockLine)))
 		openingCodeblockLine = cleanParameterLine(openingCodeblockLine);
