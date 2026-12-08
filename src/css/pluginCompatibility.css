@@ -154,6 +154,24 @@ body .cm-embed-block .code-styler-pre-parent:has( pre.code-styler-pre .code-styl
 	scale: 0.95;
 	transition: scale var(--duration-button) cubic-bezier(0.4, 0.14, 0.3, 1) !important;
 }
+/* Obsidian 1.15 groups the edit button in a separate toolbar. */
+.markdown-source-view.mod-cm6 .cm-embed-block:has(> .code-styler-pre-parent + .embed-actions) {
+	--code-styler-edit-button-space: calc(var(--icon-size) + 2 * var(--size-2-3) + var(--header-button-spacing));
+}
+.markdown-source-view.mod-cm6 .cm-embed-block > .code-styler-pre-parent:has(+ .embed-actions) .code-styler-header-container {
+	padding-right: var(--code-styler-edit-button-space);
+}
+.markdown-source-view.mod-cm6 .cm-embed-block > .code-styler-pre-parent + .embed-actions {
+	top: max(calc(0.5 * var(--container-height)), calc(0.5 * var(--container-min-height)));
+	inset-inline-end: var(--header-button-spacing);
+	transform: translateY(-50%);
+}
+body .cm-embed-block > .code-styler-pre-parent:has(.code-styler-header-container-hidden) + .embed-actions {
+	top: calc(0.5 * var(--font-text-size) * 0.875 * var(--line-height-normal));
+}
+body .cm-embed-block > .code-styler-pre-parent:has(+ .embed-actions) pre:has(> .code-styler-header-container-hidden) button.copy-code-button {
+	--copy-code-header-right-margin: calc(12px + var(--code-styler-edit-button-space));
+}
 
 /** File Include Plugin */
 div.block-language-include pre.code-styler-pre button.copy-code-button {

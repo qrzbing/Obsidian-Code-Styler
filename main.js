@@ -18244,6 +18244,7 @@ function createHeader(codeblockParameters, themeSettings, sourcePath, plugin) {
 function createTitleContainer(codeblockParameters, themeSettings, sourcePath, plugin) {
   const titleContainer = createDiv({ cls: "code-styler-header-text" });
   const title = codeblockParameters.title || (codeblockParameters.fold.enabled ? codeblockParameters.fold.placeholder || themeSettings.header.foldPlaceholder || FOLD_PLACEHOLDER : "");
+  titleContainer.title = title;
   if (codeblockParameters.reference === "")
     titleContainer.innerText = title;
   else if (/^(?:https?|file|zotero):\/\//.test(codeblockParameters.reference))
@@ -18532,11 +18533,18 @@ async function getCodeblocksParameters(sourcePath, cache, plugin, editingEmbeds)
   return codeblocksParameters;
 }
 function insertHeader(codeblockPreElement, codeblockParameters, sourcePath, plugin, dynamic) {
+  var _a2;
   const headerContainer = createHeader(codeblockParameters, plugin.settings.currentTheme.settings, sourcePath, plugin);
-  if (dynamic)
-    headerContainer.addEventListener("click", () => {
-      toggleFold(codeblockPreElement);
+  if (dynamic) {
+    const copyButton = codeblockPreElement.querySelector(":scope > button.copy-code-button");
+    if (copyButton)
+      headerContainer.dataset.copyLabel = (_a2 = copyButton.textContent) != null ? _a2 : "";
+    headerContainer.addEventListener("click", (event) => {
+      var _a3;
+      if (!((_a3 = event.target) == null ? void 0 : _a3.closest("a.internal-link, a.external-link")))
+        void toggleFold(codeblockPreElement);
     });
+  }
   codeblockPreElement.insertBefore(headerContainer, codeblockPreElement.childNodes[0]);
 }
 function readingDocumentFold(contentEl, fold2) {
@@ -18699,7 +18707,7 @@ async function referenceCodeblockProcessor(source, codeblockElement, context, pl
   await import_obsidian6.MarkdownRenderer.render(plugin.app, reference.code, renderingContainer, context.sourcePath, plugin);
   if (referenceRenders.get(codeblockElement) !== renderingContainer)
     return;
-  const parameters = adjustReference(parseCodeblockParameters((_a2 = getParameterLine(codeblockLines)) != null ? _a2 : "", plugin.settings.currentTheme), reference, plugin);
+  const parameters = adjustReference(parseCodeblockParameters((_a2 = getParameterLine(codeblockLines)) != null ? _a2 : "", plugin.settings.currentTheme), reference);
   await remakeCodeblocks(Array.from(renderingContainer.querySelectorAll("pre:not(.frontmatter)")), [parameters], context.sourcePath, true, false, plugin);
   if (referenceRenders.get(codeblockElement) !== renderingContainer)
     return;
@@ -18740,7 +18748,7 @@ async function getReference(codeblockLines, sourcePath, plugin) {
       reference.external.info = { ...reference.external.info, ...JSON.parse(await plugin.app.vault.adapter.read(reference.external.storePath + EXTERNAL_REFERENCE_INFO_SUFFIX)) };
     }
     const vaultPath = getPath(referenceParameters.filePath, "", plugin);
-    if (referenceParameters.filePath.startsWith("[[") && referenceParameters.filePath.endsWith("]]"))
+    if (!reference.external)
       reference.path = vaultPath;
     if (!await plugin.app.vault.adapter.exists(vaultPath))
       throw Error(`Local File does not exist at ${vaultPath}`);
@@ -18999,7 +19007,7 @@ async function pluginAdjustParameters(codeblockParameters, plugin, plugins, code
   if (codeblockParameters.language === "reference") {
     if (typeof sourcePath === "undefined")
       throw Error("Reference block has undefined sourcePath");
-    codeblockParameters = adjustReference(codeblockParameters, await getReference(codeblockLines, sourcePath, plugin), plugin);
+    codeblockParameters = adjustReference(codeblockParameters, await getReference(codeblockLines, sourcePath, plugin));
   } else if (codeblockParameters.language === "preview")
     codeblockParameters = await (typeof sourcePath !== "undefined" ? pluginAdjustPreviewCode(codeblockParameters, plugins, codeblockLines, sourcePath) : pluginAdjustPreviewCode(codeblockParameters, plugins, codeblockLines));
   else if (codeblockParameters.language === "include")
@@ -19009,7 +19017,7 @@ async function pluginAdjustParameters(codeblockParameters, plugin, plugins, code
   codeblockParameters = pluginAdjustExecuteCode(codeblockParameters, plugins, codeblockLines);
   return codeblockParameters;
 }
-function adjustReference(codeblockParameters, reference, plugin) {
+function adjustReference(codeblockParameters, reference) {
   var _a2, _b, _c, _d, _e, _f, _g, _h, _i;
   if (reference.lines) {
     codeblockParameters.referenceLines = reference.lines;
@@ -19019,7 +19027,7 @@ function adjustReference(codeblockParameters, reference, plugin) {
   if (codeblockParameters.title === "")
     codeblockParameters.title = (_c = (_b = (_a2 = reference.external) == null ? void 0 : _a2.info) == null ? void 0 : _b.title) != null ? _c : (0, import_path.basename)(reference.path);
   if (codeblockParameters.reference === "")
-    codeblockParameters.reference = (_i = (_h = (_e = (_d = reference.external) == null ? void 0 : _d.info) == null ? void 0 : _e.displayUrl) != null ? _h : (_g = (_f = reference.external) == null ? void 0 : _f.info) == null ? void 0 : _g.url) != null ? _i : plugin.app.vault.adapter.getFilePath(reference.path);
+    codeblockParameters.reference = (_i = (_h = (_e = (_d = reference.external) == null ? void 0 : _d.info) == null ? void 0 : _e.displayUrl) != null ? _h : (_g = (_f = reference.external) == null ? void 0 : _f.info) == null ? void 0 : _g.url) != null ? _i : reference.path;
   codeblockParameters.language = reference.language;
   if (reference.external)
     codeblockParameters.externalReference = reference;
@@ -19597,13 +19605,14 @@ function createCodeblockCodeMirrorExtensions(settings, plugin) {
     }
     toDOM(view) {
       const headerContainer = createHeader(this.codeblockParameters, this.themeSettings, this.sourcePath, this.plugin);
+      headerContainer.dataset.copyLabel = "Copy";
       if (this.codeblockParameters.language !== "")
         headerContainer.classList.add(`language-${this.codeblockParameters.language}`);
       if (this.folded)
         headerContainer.classList.add("code-styler-header-folded");
       headerContainer.onclick = (event) => {
-        var _a2, _b, _c, _d;
-        if (!((_b = (_a2 = event.target) == null ? void 0 : _a2.classList) == null ? void 0 : _b.contains("internal-link")) && !((_d = (_c = event.target) == null ? void 0 : _c.classList) == null ? void 0 : _d.contains("external-link")))
+        var _a2;
+        if (!((_a2 = event.target) == null ? void 0 : _a2.closest("a.internal-link, a.external-link")))
           foldOnClick(view, headerContainer, this.folded, this.codeblockParameters.language);
       };
       return headerContainer;

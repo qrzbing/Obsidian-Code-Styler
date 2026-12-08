@@ -162,7 +162,7 @@ async function pluginAdjustParameters(codeblockParameters: CodeblockParameters, 
 	if (codeblockParameters.language === "reference") {
 		if (typeof sourcePath === "undefined")
 			throw Error("Reference block has undefined sourcePath");
-		codeblockParameters = adjustReference(codeblockParameters, await getReference(codeblockLines, sourcePath, plugin), plugin);
+		codeblockParameters = adjustReference(codeblockParameters, await getReference(codeblockLines, sourcePath, plugin));
 	}  else if (codeblockParameters.language === "preview")
 		codeblockParameters = await (typeof sourcePath !== "undefined"?pluginAdjustPreviewCode(codeblockParameters,plugins,codeblockLines,sourcePath):pluginAdjustPreviewCode(codeblockParameters,plugins,codeblockLines));
 	else if (codeblockParameters.language === "include")
@@ -172,7 +172,7 @@ async function pluginAdjustParameters(codeblockParameters: CodeblockParameters, 
 	codeblockParameters = pluginAdjustExecuteCode(codeblockParameters,plugins,codeblockLines);
 	return codeblockParameters;
 }
-export function adjustReference(codeblockParameters: CodeblockParameters, reference: Reference, plugin: CodeStylerPlugin): CodeblockParameters {
+export function adjustReference(codeblockParameters: CodeblockParameters, reference: Reference): CodeblockParameters {
 	if (reference.lines) {
 		codeblockParameters.referenceLines = reference.lines;
 		codeblockParameters.lineNumbers.offset = 0;
@@ -181,8 +181,7 @@ export function adjustReference(codeblockParameters: CodeblockParameters, refere
 	if (codeblockParameters.title === "")
 		codeblockParameters.title = reference.external?.info?.title ?? basename(reference.path);
 	if (codeblockParameters.reference === "")
-		//@ts-expect-error Undocumented Obsidian API
-		codeblockParameters.reference = reference.external?.info?.displayUrl ?? reference.external?.info?.url ?? plugin.app.vault.adapter.getFilePath(reference.path);
+		codeblockParameters.reference = reference.external?.info?.displayUrl ?? reference.external?.info?.url ?? reference.path;
 	codeblockParameters.language = reference.language;
 	if (reference.external)
 		codeblockParameters.externalReference = reference;

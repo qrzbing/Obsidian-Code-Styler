@@ -30,7 +30,7 @@ export async function referenceCodeblockProcessor(source: string, codeblockEleme
 	await MarkdownRenderer.render(plugin.app, reference.code, renderingContainer, context.sourcePath, plugin);
 	if (referenceRenders.get(codeblockElement) !== renderingContainer)
 		return;
-	const parameters = adjustReference(parseCodeblockParameters(getParameterLine(codeblockLines) ?? "",plugin.settings.currentTheme), reference, plugin);
+	const parameters = adjustReference(parseCodeblockParameters(getParameterLine(codeblockLines) ?? "",plugin.settings.currentTheme), reference);
 	await remakeCodeblocks(Array.from(renderingContainer.querySelectorAll("pre:not(.frontmatter)")), [parameters], context.sourcePath, true, false, plugin);
 	if (referenceRenders.get(codeblockElement) !== renderingContainer)
 		return;
@@ -72,7 +72,7 @@ export async function getReference(codeblockLines: Array<string>, sourcePath: st
 			reference.external.info = {...reference.external.info, ...JSON.parse(await plugin.app.vault.adapter.read(reference.external.storePath + EXTERNAL_REFERENCE_INFO_SUFFIX))};
 		}
 		const vaultPath = getPath(referenceParameters.filePath, "", plugin);
-		if (referenceParameters.filePath.startsWith("[[") && referenceParameters.filePath.endsWith("]]"))
+		if (!reference.external)
 			reference.path = vaultPath;
 		if (!(await plugin.app.vault.adapter.exists(vaultPath)))
 			throw Error(`Local File does not exist at ${vaultPath}`);

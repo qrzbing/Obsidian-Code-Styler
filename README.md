@@ -316,6 +316,8 @@ lines: "1-3,5-10,20-29"
 
 Ranges are displayed in the order given, separated by a plain `...` line without a line number. Line numbers and highlights use the original source-file line numbers. Copying includes the displayed code and `...`, without line numbers. The existing title and folding parameters work as usual. Omitting `lines` displays the entire file, preserving leading and trailing whitespace and indentation.
 
+By default, a local reference's header displays the filename and links to the original file inside the vault. Obsidian opens it with the registered file viewer, including VSCode Editor for its configured extensions. Explicit `title:` and `ref:` links keep their destinations, and remote references still link to the original website. Clicking a title link does not toggle folding. Long titles are shortened with an ellipsis to leave room for the buttons; hovering over the title shows its full text.
+
 ### External References
 
 External references can be set to specific versions by finding the version of that file on github or gitlab and using that specific link. You can thus set a link to a specific commit version of a file. Information about the repository, the version, and the time at which it was updated are shown in the codeblock header (and can be turned on/off via settings).

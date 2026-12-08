@@ -20,6 +20,13 @@ See this project's [releases](/../../../releases).
 
 ## [Unreleased]
 
+### Fixed
+
+- Open local reference header links inside the vault, reusing the source path while preserving filename labels and explicit link targets.
+- Prevent title links and their child elements from toggling codeblock folding in reading mode and Live Preview.
+- Reserve header space for buttons and truncate long titles without changing their link destinations.
+- Avoid overlapping edit and fold controls with Obsidian 1.15's toolbar structure, and avoid duplicate icons on native SVG copy buttons.
+
 ## [1.1.9] - 2026-12-08
 
 ### Removed

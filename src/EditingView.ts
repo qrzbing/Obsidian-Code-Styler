@@ -300,12 +300,13 @@ export function createCodeblockCodeMirrorExtensions(settings: CodeStylerSettings
 
 		toDOM(view: EditorView): HTMLElement {
 			const headerContainer = createHeader(this.codeblockParameters,this.themeSettings,this.sourcePath,this.plugin);
+			headerContainer.dataset.copyLabel = "Copy";
 			if (this.codeblockParameters.language!=="")
 				headerContainer.classList.add(`language-${this.codeblockParameters.language}`);
 			if (this.folded)
 				headerContainer.classList.add("code-styler-header-folded");
 			headerContainer.onclick = (event) => {
-				if (!(event.target as HTMLElement)?.classList?.contains("internal-link") && !(event.target as HTMLElement)?.classList?.contains("external-link"))
+				if (!(event.target as HTMLElement)?.closest("a.internal-link, a.external-link"))
 					foldOnClick(view,headerContainer,this.folded,this.codeblockParameters.language);
 			};
 			return headerContainer;

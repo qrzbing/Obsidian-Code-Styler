@@ -2,8 +2,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { MarkdownRenderer } from "obsidian";
 import { parseReferenceParameters } from "../src/Parsing/ReferenceParsing";
 import { getReference, referenceCodeblockProcessor } from "../src/Referencing";
-import { parseCodeblockSource } from "../src/Parsing/CodeblockParsing";
-import { getLineClass } from "../src/CodeblockDecorating";
+import { adjustReference, parseCodeblockParameters, parseCodeblockSource } from "../src/Parsing/CodeblockParsing";
+import { createHeader, getLineClass } from "../src/CodeblockDecorating";
 import { DEFAULT_SETTINGS } from "../src/Settings";
 import { remakeCodeblocks } from "../src/ReadingView";
 
@@ -18,7 +18,6 @@ function makePlugin(content = source) {
 			vault: {adapter: {
 				exists: async () => true,
 				read: async () => content,
-				getFilePath: path => path,
 			}},
 		},
 		settings: structuredClone(DEFAULT_SETTINGS),
@@ -32,6 +31,61 @@ function referenceBlock(parameters, header = "```reference hl:2,7,23 fold") {
 afterEach(() => {
 	vi.restoreAllMocks();
 	vi.unstubAllGlobals();
+});
+
+describe("reference title links", () => {
+	it.each(["@/code/example.py", "./code/example.py", "code/example.py"])("links to the source already read for %s", async filePath => {
+		const plugin = makePlugin();
+		const read = vi.spyOn(plugin.app.vault.adapter,"read");
+		const block = ["```reference", `file: ${JSON.stringify(filePath)}`, ""];
+		const reference = await getReference(block,"notes/note.md",plugin);
+		const parameters = adjustReference(parseCodeblockParameters(block[0],plugin.settings.currentTheme),reference);
+		expect(reference.path).toBe("code/example.py");
+		expect(read).toHaveBeenCalledTimes(1);
+		expect(read).toHaveBeenCalledWith(reference.path);
+		expect(parameters.title).toBe("example.py");
+		expect(parameters.reference).toBe(reference.path);
+	});
+
+	it("reuses the file resolved from a wikilink", async () => {
+		const plugin = makePlugin();
+		plugin.app.metadataCache = {getFirstLinkpathDest: vi.fn(() => ({path: "code/example.py"}))};
+		const read = vi.spyOn(plugin.app.vault.adapter,"read");
+		const reference = await getReference(["```reference", 'file: "[[example.py]]"', ""],"note.md",plugin);
+		const parameters = adjustReference(parseCodeblockParameters("```reference",plugin.settings.currentTheme),reference);
+		expect(read).toHaveBeenCalledTimes(1);
+		expect(read).toHaveBeenCalledWith("code/example.py");
+		expect(parameters).toMatchObject({title: "example.py", reference: "code/example.py"});
+	});
+
+	it.each([
+		["title:Custom", "Custom", "code/example.py"],
+		["ref:[[other.md|Other]]", "Other", "other.md"],
+		["title:[[other.md|Custom]]", "Custom", "other.md"],
+		["ref:https://example.com/source", "URL", "https://example.com/source"],
+		["ref:[External](file:///custom.py)", "External", "file:///custom.py"],
+	])("preserves the explicit title or destination: %s", async (header, title, destination) => {
+		const {codeblocksParameters: [parameters]} = await parseCodeblockSource([...referenceBlock([],"```reference " + header).slice(0,-1),"```"],makePlugin(),"note.md");
+		expect(parameters).toMatchObject({title, reference: destination});
+	});
+
+	it("keeps remote links pointed at the original website", () => {
+		const parameters = parseCodeblockParameters("```reference",DEFAULT_SETTINGS.currentTheme);
+		const reference = {path: "https://example.com/raw/example.py", language: "py", code: "", external: {info: {title: "example.py", url: "https://example.com/raw/example.py", displayUrl: "https://example.com/blob/example.py"}}};
+		expect(adjustReference(parameters,reference)).toMatchObject({title: "example.py", reference: "https://example.com/blob/example.py", externalReference: reference});
+	});
+
+	it("renders only the filename as the label of the internal link", async () => {
+		const plugin = makePlugin();
+		plugin.languageIcons = {};
+		vi.stubGlobal("createDiv", () => ({classList: {add: vi.fn()}, appendChild: vi.fn()}));
+		const render = vi.spyOn(MarkdownRenderer,"render");
+		const reference = await getReference(referenceBlock([]),"note.md",plugin);
+		const parameters = adjustReference(parseCodeblockParameters("```reference",plugin.settings.currentTheme),reference);
+		createHeader(parameters,plugin.settings.currentTheme.settings,"note.md",plugin);
+		expect(render).toHaveBeenCalledTimes(1);
+		expect(render).toHaveBeenCalledWith(plugin.app,"[[code/example.py|example.py]]",expect.objectContaining({title: "example.py"}),"note.md",plugin);
+	});
 });
 
 describe("reference line ranges", () => {

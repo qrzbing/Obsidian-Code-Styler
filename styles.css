@@ -156,6 +156,7 @@ body .code-styler-header-container-hidden {
   display: none !important;
 }
 .code-styler-header-container {
+  --code-styler-copy-icon-width: 18px;
   display: flex !important;
   overflow: visible;
   height: var(--container-height);
@@ -166,6 +167,18 @@ body .code-styler-header-container-hidden {
   font-size: var(--header-font-size);
   transition: border-bottom ease-in-out var(--duration-button);
   user-select: none;
+}
+.code-styler-header-container[data-copy-label]::before {
+  display: block;
+  flex-shrink: 0;
+  order: 1;
+  padding-left: var(--code-styler-copy-icon-width);
+  margin-right: var(--header-button-spacing);
+  margin-left: var(--header-button-spacing);
+  content: attr(data-copy-label);
+  font-family: var(--font-interface);
+  font-size: var(--font-ui-smaller);
+  visibility: hidden;
 }
 .markdown-source-view :not(pre.code-styler-pre) > .code-styler-header-container {
   padding-bottom: var(--header-separator-width);
@@ -238,9 +251,24 @@ pre.code-styler-pre .code-styler-header-external-reference > button {
   font-weight: var(--code-styler-header-title-text-bold, normal);
   transition: padding ease-in-out var(--duration-button);
 }
+.code-styler-header-text {
+  display: block;
+  overflow: hidden;
+  min-width: 0;
+  flex: 1 1 auto;
+  align-self: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.code-styler-header-text > p {
+  overflow: hidden;
+  margin: 0;
+  text-overflow: ellipsis;
+}
 pre.code-styler-pre .code-styler-header-external-reference > button {
   display: inline-flex !important;
   height: auto;
+  flex-shrink: 0;
   padding-top: calc(1em * var(--header-inner-vertical-padding)) !important;
   padding-bottom: calc(1em * var(--header-inner-vertical-padding)) !important;
   padding-left: 6px !important;
@@ -275,6 +303,10 @@ pre.code-styler-pre .code-styler-header-external-reference > button {
     menlo,
     var(--font-monospace);
   font-size: var(--code-styler-external-reference-text-size,xx-small);
+}
+.code-styler-header-external-reference > div {
+  overflow: hidden;
+  min-width: 0;
 }
 .code-styler-header-external-reference > div[class$=icon] {
   font-size: var(--code-styler-external-reference-icon-size,x-small);
@@ -495,6 +527,8 @@ pre.code-styler-pre:not(.code-styler-folded):not(:hover) .code-styler-header-con
   left: 0;
   width: 20px;
   height: 20px;
+  flex-shrink: 0;
+  order: 2;
   margin: auto;
   margin-right: var(--header-button-spacing);
   background-color: var(--code-styler-button-colour);
@@ -531,6 +565,17 @@ pre.code-styler-pre button.copy-code-button {
   top: max(calc(0.5 * var(--container-height) * 1), calc(0.5 * var(--container-min-height) * 1)) !important;
   bottom: unset !important;
   transform: translateY(-50%);
+}
+pre.code-styler-pre:has(> button.copy-code-button > svg) {
+  --copy-code-header-right-margin: calc(20px + 2 * var(--header-button-spacing) + var(--code-styler-edit-button-space, 0px));
+  --dent-difference: 0px;
+  --polygon-in: var(--polygon-out);
+}
+pre.code-styler-pre:has(> button.copy-code-button > svg) > .code-styler-header-container {
+  --code-styler-copy-icon-width: var(--icon-size);
+}
+pre.code-styler-pre button.copy-code-button:has(> svg)::before {
+  content: none;
 }
 pre.code-styler-pre button.copy-code-button,
 pre.code-styler-pre button.run-code-button,
@@ -1375,6 +1420,23 @@ body .cm-embed-block .code-styler-pre-parent:has(pre.code-styler-pre .code-style
 .markdown-source-view.mod-cm6 .cm-embed-block:hover .code-styler-pre-parent + .edit-block-button:active {
   scale: 0.95;
   transition: scale var(--duration-button) cubic-bezier(0.4, 0.14, 0.3, 1) !important;
+}
+.markdown-source-view.mod-cm6 .cm-embed-block:has(> .code-styler-pre-parent + .embed-actions) {
+  --code-styler-edit-button-space: calc(var(--icon-size) + 2 * var(--size-2-3) + var(--header-button-spacing));
+}
+.markdown-source-view.mod-cm6 .cm-embed-block > .code-styler-pre-parent:has(+ .embed-actions) .code-styler-header-container {
+  padding-right: var(--code-styler-edit-button-space);
+}
+.markdown-source-view.mod-cm6 .cm-embed-block > .code-styler-pre-parent + .embed-actions {
+  top: max(calc(0.5 * var(--container-height)), calc(0.5 * var(--container-min-height)));
+  inset-inline-end: var(--header-button-spacing);
+  transform: translateY(-50%);
+}
+body .cm-embed-block > .code-styler-pre-parent:has(.code-styler-header-container-hidden) + .embed-actions {
+  top: calc(0.5 * var(--font-text-size) * 0.875 * var(--line-height-normal));
+}
+body .cm-embed-block > .code-styler-pre-parent:has(+ .embed-actions) pre:has(> .code-styler-header-container-hidden) button.copy-code-button {
+  --copy-code-header-right-margin: calc(12px + var(--code-styler-edit-button-space));
 }
 div.block-language-include pre.code-styler-pre button.copy-code-button {
   margin: 0;

@@ -197,8 +197,15 @@ async function getCodeblocksParameters(sourcePath: string, cache: CachedMetadata
 }
 function insertHeader(codeblockPreElement: HTMLElement, codeblockParameters: CodeblockParameters, sourcePath: string, plugin: CodeStylerPlugin, dynamic: boolean): void {
 	const headerContainer = createHeader(codeblockParameters, plugin.settings.currentTheme.settings, sourcePath, plugin);
-	if (dynamic)
-		headerContainer.addEventListener("click",()=>{toggleFold(codeblockPreElement);}); // Add listener for header folding on click
+	if (dynamic) {
+		const copyButton = codeblockPreElement.querySelector(":scope > button.copy-code-button");
+		if (copyButton)
+			headerContainer.dataset.copyLabel = copyButton.textContent ?? "";
+		headerContainer.addEventListener("click",(event)=>{
+			if (!(event.target as HTMLElement)?.closest("a.internal-link, a.external-link"))
+				void toggleFold(codeblockPreElement);
+		});
+	}
 	codeblockPreElement.insertBefore(headerContainer,codeblockPreElement.childNodes[0]);
 }
 export function readingDocumentFold(contentEl: HTMLElement, fold?: boolean) {

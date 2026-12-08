@@ -31,6 +31,7 @@ export function createHeader(codeblockParameters: CodeblockParameters, themeSett
 function createTitleContainer(codeblockParameters: CodeblockParameters, themeSettings: CodeStylerThemeSettings, sourcePath: string, plugin: CodeStylerPlugin): HTMLElement {
 	const titleContainer = createDiv({cls: "code-styler-header-text"});
 	const title = codeblockParameters.title || (codeblockParameters.fold.enabled?(codeblockParameters.fold.placeholder || themeSettings.header.foldPlaceholder || FOLD_PLACEHOLDER):"");
+	titleContainer.title = title;
 	if (codeblockParameters.reference === "")
 		titleContainer.innerText = title;
 	else if (/^(?:https?|file|zotero):\/\//.test(codeblockParameters.reference))
