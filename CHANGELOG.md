@@ -20,6 +20,8 @@ See this project's [releases](/../../../releases).
 
 ## [Unreleased]
 
+## [1.1.10] - 2026-12-08
+
 ### Fixed
 
 - Open local reference header links inside the vault, reusing the source path while preserving filename labels and explicit link targets.
