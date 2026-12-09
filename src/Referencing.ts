@@ -1,11 +1,9 @@
-import { MarkdownPostProcessorContext, MarkdownRenderer, MarkdownSectionInformation, SectionCache, normalizePath, request } from "obsidian";
+import { MarkdownPostProcessorContext, MarkdownSectionInformation, SectionCache, normalizePath, request } from "obsidian";
 import { Reference, parseExternalReference, parseReferenceParameters } from "src/Parsing/ReferenceParsing";
 import { EXTERNAL_REFERENCE_PATH, EXTERNAL_REFERENCE_INFO_SUFFIX, LOCAL_PREFIX, REFERENCE_CODEBLOCK, EXTERNAL_REFERENCE_CACHE } from "src/Settings";
 import CodeStylerPlugin from "src/main";
-import { remakeCodeblocks } from "./ReadingView";
-import { adjustReference, getFileContentLines, getParameterLine, parseCodeblockParameters } from "./Parsing/CodeblockParsing";
-
-const referenceRenders = new WeakMap<HTMLElement, HTMLElement>();
+import { renderReference } from "./ReferenceRendering";
+import { getFileContentLines, getParameterLine, parseCodeblockParameters } from "./Parsing/CodeblockParsing";
 
 type Cache = Record<string, IdCache>
 interface IdCache {
@@ -22,31 +20,8 @@ export async function referenceCodeblockProcessor(source: string, codeblockEleme
 	const codeblockLines = [codeblockSectionInfo.text.split("\n")[codeblockSectionInfo.lineStart], ...source.split("\n")];
 	if (codeblockLines[codeblockLines.length - 1] !== "")
 		codeblockLines.push("");
-	const renderingContainer = createDiv();
-	referenceRenders.set(codeblockElement,renderingContainer);
-	const reference = await getReference(codeblockLines, context.sourcePath, plugin);
-	if (referenceRenders.get(codeblockElement) !== renderingContainer)
-		return;
-	await MarkdownRenderer.render(plugin.app, reference.code, renderingContainer, context.sourcePath, plugin);
-	if (referenceRenders.get(codeblockElement) !== renderingContainer)
-		return;
-	const parameters = adjustReference(parseCodeblockParameters(getParameterLine(codeblockLines) ?? "",plugin.settings.currentTheme), reference);
-	await remakeCodeblocks(Array.from(renderingContainer.querySelectorAll("pre:not(.frontmatter)")), [parameters], context.sourcePath, true, false, plugin);
-	if (referenceRenders.get(codeblockElement) !== renderingContainer)
-		return;
-	const copyText = reference.copyText;
-	if (typeof copyText !== "undefined") {
-		const copyButton = renderingContainer.querySelector("pre > button.copy-code-button");
-		if (copyButton) {
-			// The native button may still copy the full source passed to MarkdownRenderer.
-			const button = copyButton.cloneNode(true) as HTMLButtonElement;
-			copyButton.replaceWith(button);
-			plugin.registerDomEvent(button, "click", () => { void navigator.clipboard.writeText(copyText); });
-		}
-	}
-	codeblockElement.classList.toggle("code-styler-pre-parent",renderingContainer.classList.contains("code-styler-pre-parent"));
-	codeblockElement.replaceChildren(...Array.from(renderingContainer.childNodes));
-	referenceRenders.delete(codeblockElement);
+	await renderReference(() => getReference(codeblockLines, context.sourcePath, plugin),codeblockElement,
+		parseCodeblockParameters(getParameterLine(codeblockLines) ?? "",plugin.settings.currentTheme),context.sourcePath,plugin);
 }
 
 export async function getReference(codeblockLines: Array<string>, sourcePath: string, plugin: CodeStylerPlugin): Promise<Reference> {
@@ -77,15 +52,23 @@ export async function getReference(codeblockLines: Array<string>, sourcePath: st
 		if (!(await plugin.app.vault.adapter.exists(vaultPath)))
 			throw Error(`Local File does not exist at ${vaultPath}`);
 		const codeContent = (await plugin.app.vault.adapter.read(vaultPath)).replace(/\r\n?/g, "\n");
-		if (referenceParameters.lines) {
-			reference.lines = referenceParameters.lines;
-			const sourceLines = codeContent.split("\n");
-			reference.copyText = reference.lines.map(line => line === "..." ? line : sourceLines.slice(line[0] - 1, line[1]).join("\n")).join("\n");
-		}
-		reference.code = ["```", referenceParameters.language," ",codeblockLines[0].substring(REFERENCE_CODEBLOCK.length).trim(), "\n", codeContent, "\n", "```"].join("");
+		reference.lines = referenceParameters.lines;
+		prepareReferenceContent(codeContent,reference,codeblockLines[0].substring(REFERENCE_CODEBLOCK.length).trim());
 	} catch (error) {
 		reference.code = `> [!error] ${((error instanceof Error) ? error.message : String(error)).replace(/\n/g,"\n>")}`;
 	}
+	return reference;
+}
+
+export function prepareReferenceContent(content: string, reference: Reference, options = ""): Reference {
+	content = content.replace(/\r\n?/g, "\n");
+	if (reference.lines) {
+		const sourceLines = content.split("\n");
+		reference.copyText = reference.lines.map(line => line === "..." ? line : sourceLines.slice(line[0] - 1, line[1]).join("\n")).join("\n");
+	}
+	const runs: string[] = content.match(/^[ \t]*`+/gm) ?? [];
+	const fence = "`".repeat(runs.reduce((length,value) => Math.max(length,value.trimStart().length + 1),3));
+	reference.code = `${fence}${reference.language} ${options}\n${content}\n${fence}`;
 	return reference;
 }
 

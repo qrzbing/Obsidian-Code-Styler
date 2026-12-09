@@ -1932,7 +1932,7 @@ __export(main_exports, {
   default: () => CodeStylerPlugin
 });
 module.exports = __toCommonJS(main_exports);
-var import_obsidian9 = require("obsidian");
+var import_obsidian12 = require("obsidian");
 
 // src/Settings.ts
 var THEME_DEFAULT_SETTINGS = {
@@ -5830,13 +5830,13 @@ function getCurrentTheme(app) {
 }
 
 // src/EditingView.ts
-var import_obsidian8 = require("obsidian");
+var import_obsidian9 = require("obsidian");
 var import_view = require("@codemirror/view");
 var import_state = require("@codemirror/state");
 var import_language = require("@codemirror/language");
 
 // src/Parsing/CodeblockParsing.ts
-var import_obsidian7 = require("obsidian");
+var import_obsidian8 = require("obsidian");
 
 // src/External/ExecuteCode/CodeBlockArgs.ts
 var import_obsidian2 = require("obsidian");
@@ -5874,7 +5874,7 @@ ${err}`);
 }
 
 // src/Referencing.ts
-var import_obsidian6 = require("obsidian");
+var import_obsidian7 = require("obsidian");
 
 // src/Parsing/ReferenceParsing.ts
 var import_obsidian3 = require("obsidian");
@@ -5889,25 +5889,27 @@ function parseReferenceParameters(source) {
   if (typeof filePath === "undefined")
     throw Error("No file specified");
   const referenceParameters = { filePath, language: (_e = (_d = passedParameters == null ? void 0 : passedParameters.language) != null ? _d : passedParameters == null ? void 0 : passedParameters.lang) != null ? _e : getLanguage(filePath) };
-  if (typeof passedParameters.lines !== "undefined") {
-    const selection = String(passedParameters.lines).replace(/\s+/g, "");
-    if (!selection)
-      throw Error(`Invalid line range: ${passedParameters.lines}`);
-    referenceParameters.lines = selection.split(/(,)/).filter(Boolean).map((range) => {
-      var _a3;
-      if (range === ",")
-        return "...";
-      const match = /^(\d+)(?:-(\d+))?$/.exec(range);
-      if (!match)
-        throw Error(`Invalid line range: ${range}`);
-      const start = Number(match[1]);
-      const end = Number((_a3 = match[2]) != null ? _a3 : match[1]);
-      if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 1 || end < start)
-        throw Error(`Invalid line range: ${range}`);
-      return [start, end];
-    });
-  }
+  if (typeof passedParameters.lines !== "undefined")
+    referenceParameters.lines = parseReferenceLines(String(passedParameters.lines));
   return referenceParameters;
+}
+function parseReferenceLines(value) {
+  const selection = value.replace(/\s+/g, "");
+  if (!selection)
+    throw Error(`Invalid line range: ${value}`);
+  return selection.split(/(,)/).filter(Boolean).map((range) => {
+    var _a2;
+    if (range === ",")
+      return "...";
+    const match = /^(\d+)(?:-(\d+))?$/.exec(range);
+    if (!match)
+      throw Error(`Invalid line range: ${range}`);
+    const start = Number(match[1]);
+    const end = Number((_a2 = match[2]) != null ? _a2 : match[1]);
+    if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 1 || end < start)
+      throw Error(`Invalid line range: ${range}`);
+    return [start, end];
+  });
 }
 async function parseExternalReference(reference) {
   var _a2, _b, _c, _d, _e, _f, _g, _h;
@@ -5989,6 +5991,9 @@ function timeStamp() {
   const minute = String(date.getMinutes()).padStart(2, "0");
   return `${year}-${month}-${day} ${hour}:${minute}`;
 }
+
+// src/ReferenceRendering.ts
+var import_obsidian6 = require("obsidian");
 
 // src/ReadingView.ts
 var import_obsidian5 = require("obsidian");
@@ -18226,7 +18231,7 @@ function splitHighlightedLines(html5, ranges) {
 
 // src/CodeblockDecorating.ts
 var import_obsidian4 = require("obsidian");
-function createHeader(codeblockParameters, themeSettings, sourcePath, plugin) {
+function createHeader(codeblockParameters, themeSettings, sourcePath, plugin, owner = plugin) {
   const headerContainer = createDiv();
   const iconURL = codeblockParameters.language ? getLanguageIcon(codeblockParameters.language, plugin.languageIcons) : void 0;
   if (!isHeaderHidden(codeblockParameters, themeSettings, iconURL)) {
@@ -18237,7 +18242,7 @@ function createHeader(codeblockParameters, themeSettings, sourcePath, plugin) {
       if (isLanguageTagShown(codeblockParameters, themeSettings))
         headerContainer.appendChild(createDiv({ cls: "code-styler-header-language-tag", text: getLanguageTag(codeblockParameters.language) }));
     }
-    headerContainer.appendChild(createTitleContainer(codeblockParameters, themeSettings, sourcePath, plugin));
+    headerContainer.appendChild(createTitleContainer(codeblockParameters, themeSettings, sourcePath, plugin, owner));
     if (codeblockParameters == null ? void 0 : codeblockParameters.externalReference)
       headerContainer.appendChild(createExternalReferenceContainer(codeblockParameters, sourcePath, plugin));
     if (false)
@@ -18246,16 +18251,16 @@ function createHeader(codeblockParameters, themeSettings, sourcePath, plugin) {
     headerContainer.classList.add("code-styler-header-container-hidden");
   return headerContainer;
 }
-function createTitleContainer(codeblockParameters, themeSettings, sourcePath, plugin) {
+function createTitleContainer(codeblockParameters, themeSettings, sourcePath, plugin, owner) {
   const titleContainer = createDiv({ cls: "code-styler-header-text" });
   const title = codeblockParameters.title || (codeblockParameters.fold.enabled ? codeblockParameters.fold.placeholder || themeSettings.header.foldPlaceholder || FOLD_PLACEHOLDER : "");
   titleContainer.title = title;
   if (codeblockParameters.reference === "")
     titleContainer.innerText = title;
   else if (/^(?:https?|file|zotero):\/\//.test(codeblockParameters.reference))
-    import_obsidian4.MarkdownRenderer.render(plugin.app, `[${title}](${codeblockParameters.reference})`, titleContainer, sourcePath, plugin);
+    import_obsidian4.MarkdownRenderer.render(plugin.app, `[${title}](${codeblockParameters.reference})`, titleContainer, sourcePath, owner);
   else
-    import_obsidian4.MarkdownRenderer.render(plugin.app, `[[${codeblockParameters.reference}|${title}]]`, titleContainer, sourcePath, plugin);
+    import_obsidian4.MarkdownRenderer.render(plugin.app, `[[${codeblockParameters.reference}|${title}]]`, titleContainer, sourcePath, owner);
   return titleContainer;
 }
 function createExternalReferenceContainer(codeblockParameters, sourcePath, plugin) {
@@ -18364,6 +18369,7 @@ function getLineClass(codeblockParameters, lineNumber, line) {
 // src/ReadingView.ts
 async function readingViewCodeblockDecoratingPostProcessor(element3, { sourcePath, getSectionInfo, frontmatter }, plugin, editingEmbeds = false) {
   var _a2;
+  if (element3.closest(".code-styler-rendering, .code-styler-embed")) return;
   const cache = plugin.app.metadataCache.getCache(sourcePath);
   if (!sourcePath || !element3 || ((_a2 = frontmatter != null ? frontmatter : cache == null ? void 0 : cache.frontmatter) == null ? void 0 : _a2["code-styler-ignore"]) === true)
     return;
@@ -18457,7 +18463,7 @@ async function retriggerProcessor(element3, context, plugin, editingEmbeds) {
       await readingViewCodeblockDecoratingPostProcessor(contentEl, context, plugin, editingEmbeds);
   }
 }
-async function remakeCodeblocks(codeblockPreElements, codeblocksParameters, sourcePath, dynamic, skipStyled, plugin) {
+async function remakeCodeblocks(codeblockPreElements, codeblocksParameters, sourcePath, dynamic, skipStyled, plugin, rendering) {
   if (codeblockPreElements.length !== codeblocksParameters.length)
     return;
   for (const [key2, codeblockPreElement] of Array.from(codeblockPreElements).entries()) {
@@ -18466,25 +18472,27 @@ async function remakeCodeblocks(codeblockPreElements, codeblocksParameters, sour
     if (!codeblockCodeElement)
       return;
     if (Array.from(codeblockCodeElement.classList).some((className) => /^language-\S+/.test(className)))
-      while (!codeblockCodeElement.classList.contains("is-loaded"))
+      while (!codeblockCodeElement.classList.contains("is-loaded")) {
+        if (rendering && !rendering.isCurrent()) return;
         await sleep(2);
+      }
     if (skipStyled && codeblockCodeElement.querySelector("code [class*='code-styler-line']"))
       continue;
     if (isLanguageIgnored(codeblockParameters.language, plugin.settings.excludedLanguages) || codeblockParameters.ignore)
       continue;
-    await remakeCodeblock(codeblockCodeElement, codeblockPreElement, codeblockParameters, sourcePath, dynamic, plugin);
+    await remakeCodeblock(codeblockCodeElement, codeblockPreElement, codeblockParameters, sourcePath, dynamic, plugin, rendering == null ? void 0 : rendering.owner);
   }
 }
-async function remakeCodeblock(codeblockCodeElement, codeblockPreElement, codeblockParameters, sourcePath, dynamic, plugin) {
-  if (dynamic)
+async function remakeCodeblock(codeblockCodeElement, codeblockPreElement, codeblockParameters, sourcePath, dynamic, plugin, owner = plugin) {
+  if (dynamic && owner === plugin)
     plugin.executeCodeMutationObserver.observe(codeblockPreElement, { childList: true, subtree: true, attributes: true, characterData: true });
-  insertHeader(codeblockPreElement, codeblockParameters, sourcePath, plugin, dynamic);
+  insertHeader(codeblockPreElement, codeblockParameters, sourcePath, plugin, dynamic, owner);
   codeblockPreElement.classList.add(...getPreClasses(codeblockParameters, dynamic));
   codeblockPreElement.setAttribute("defaultFold", codeblockParameters.fold.enabled.toString());
   if (codeblockPreElement.parentElement)
     codeblockPreElement.parentElement.classList.add("code-styler-pre-parent");
   if (!codeblockCodeElement.querySelector("code [class*='code-styler-line']"))
-    decorateCodeblockLines(codeblockCodeElement, codeblockParameters, sourcePath, plugin);
+    decorateCodeblockLines(codeblockCodeElement, codeblockParameters, sourcePath, plugin, owner);
 }
 async function remakeInlineCode(inlineCodeElement, plugin) {
   if (!plugin.settings.currentTheme.settings.inline.syntaxHighlight || inlineCodeElement.classList.contains("code-styler-inline"))
@@ -18520,7 +18528,7 @@ async function getCodeblockPreElements(element3, specific, editingEmbeds) {
     }
   } else
     codeblockPreElements = [];
-  return codeblockPreElements;
+  return codeblockPreElements.filter((pre) => !pre.closest(".code-styler-embed, .code-styler-rendering"));
 }
 async function getCodeblocksParameters(sourcePath, cache, plugin, editingEmbeds) {
   let codeblocksParameters = [];
@@ -18537,16 +18545,16 @@ async function getCodeblocksParameters(sourcePath, cache, plugin, editingEmbeds)
     console.error(`Metadata cache not found for file: ${sourcePath}`);
   return codeblocksParameters;
 }
-function insertHeader(codeblockPreElement, codeblockParameters, sourcePath, plugin, dynamic) {
+function insertHeader(codeblockPreElement, codeblockParameters, sourcePath, plugin, dynamic, owner) {
   var _a2;
-  const headerContainer = createHeader(codeblockParameters, plugin.settings.currentTheme.settings, sourcePath, plugin);
+  const headerContainer = createHeader(codeblockParameters, plugin.settings.currentTheme.settings, sourcePath, plugin, owner);
   if (dynamic) {
     const copyButton = codeblockPreElement.querySelector(":scope > button.copy-code-button");
     if (copyButton)
       headerContainer.dataset.copyLabel = (_a2 = copyButton.textContent) != null ? _a2 : "";
     headerContainer.addEventListener("click", (event) => {
       var _a3;
-      if (!((_a3 = event.target) == null ? void 0 : _a3.closest("a.internal-link, a.external-link")))
+      if (!((_a3 = event.target) == null ? void 0 : _a3.closest("a.internal-link, a.external-link, button")))
         void toggleFold(codeblockPreElement);
     });
   }
@@ -18593,10 +18601,10 @@ function getPreClasses(codeblockParameters, dynamic) {
   }
   return preClassList;
 }
-function decorateCodeblockLines(codeblockCodeElement, codeblockParameters, sourcePath, plugin) {
+function decorateCodeblockLines(codeblockCodeElement, codeblockParameters, sourcePath, plugin, owner) {
   if (codeblockParameters.referenceLines) {
     const ranges = codeblockParameters.referenceLines.filter((line) => line !== "...");
-    const lines = getCodeblockLines(codeblockCodeElement, sourcePath, plugin, ranges);
+    const lines = getCodeblockLines(codeblockCodeElement, sourcePath, plugin, ranges, owner);
     codeblockParameters.referenceLines.forEach((line) => {
       if (line === "...") {
         const separator = createDiv({ cls: "code-styler-line" });
@@ -18611,7 +18619,7 @@ function decorateCodeblockLines(codeblockCodeElement, codeblockParameters, sourc
     return;
   }
   let indentation = 0;
-  getCodeblockLines(codeblockCodeElement, sourcePath, plugin).forEach((line, index2, codeblockLines) => {
+  getCodeblockLines(codeblockCodeElement, sourcePath, plugin, void 0, owner).forEach((line, index2, codeblockLines) => {
     const currentIndentation = countTabs(line);
     if (currentIndentation > indentation) {
       indentation = currentIndentation;
@@ -18624,7 +18632,7 @@ function decorateCodeblockLines(codeblockCodeElement, codeblockParameters, sourc
       insertLineWrapper(codeblockCodeElement, codeblockParameters, index2 + 1, line, plugin.settings.currentTheme.settings.codeblock.lineNumbers);
   });
 }
-function getCodeblockLines(codeblockCodeElement, sourcePath, plugin, ranges) {
+function getCodeblockLines(codeblockCodeElement, sourcePath, plugin, ranges, owner) {
   const { lines, lineCount } = splitHighlightedLines(codeblockCodeElement.innerHTML, ranges);
   const codeblockLines = new Array(lineCount);
   for (const [lineNumber, tree] of lines) {
@@ -18634,7 +18642,7 @@ function getCodeblockLines(codeblockCodeElement, sourcePath, plugin, ranges) {
           if (child.type !== "text")
             result.push(child);
           else
-            result = convertCommentLinks(result, child.value, sourcePath, plugin);
+            result = convertCommentLinks(result, child.value, sourcePath, plugin, owner);
           return result;
         }, []);
       }
@@ -18644,7 +18652,7 @@ function getCodeblockLines(codeblockCodeElement, sourcePath, plugin, ranges) {
   codeblockCodeElement.innerHTML = "";
   return lineCount === 1 ? ["", ""] : codeblockLines;
 }
-function convertCommentLinks(result, commentText, sourcePath, plugin) {
+function convertCommentLinks(result, commentText, sourcePath, plugin, owner) {
   const linkMatches = [...commentText.matchAll(/(?:\[\[[^\]|\r\n]+?(?:\|[^\]|\r\n]+?)?\]\]|\[.*?\]\(.+\))/g)].reverse();
   const newChildren = linkMatches.reduce((result2, linkMatch) => {
     var _a2, _b, _c, _d;
@@ -18654,7 +18662,7 @@ function convertCommentLinks(result, commentText, sourcePath, plugin) {
     result2.push({ type: "text", value: ending });
     const linkText = commentText.slice(linkMatch.index, linkMatch.index + linkMatch[0].length);
     const linkContainer = createDiv();
-    import_obsidian5.MarkdownRenderer.render(plugin.app, linkText, linkContainer, sourcePath, plugin);
+    import_obsidian5.MarkdownRenderer.render(plugin.app, linkText, linkContainer, sourcePath, owner);
     const linkChild = (_d = (_c = (_b = (_a2 = fromHtml(linkContainer.innerHTML, { fragment: true })) == null ? void 0 : _a2.children) == null ? void 0 : _b[0]) == null ? void 0 : _c.children) == null ? void 0 : _d[0];
     result2.push(linkChild);
     commentText = commentText.slice(0, linkMatch.index);
@@ -18697,8 +18705,38 @@ var executeCodeMutationObserver = new MutationObserver((mutations) => {
   });
 });
 
+// src/ReferenceRendering.ts
+var renders = /* @__PURE__ */ new WeakMap();
+async function renderReference(load, target, parameters, sourcePath, plugin, owner = plugin, active = () => true) {
+  const staging = createDiv({ cls: "code-styler-rendering" });
+  renders.set(target, staging);
+  const isCurrent = () => active() && renders.get(target) === staging;
+  try {
+    const reference = await load();
+    if (!isCurrent()) return;
+    await import_obsidian6.MarkdownRenderer.render(plugin.app, reference.code, staging, sourcePath, owner);
+    if (!isCurrent()) return;
+    await remakeCodeblocks(Array.from(staging.querySelectorAll("pre:not(.frontmatter)")), [adjustReference(parameters, reference)], sourcePath, true, false, plugin, { owner, isCurrent });
+    if (!isCurrent()) return;
+    if (typeof reference.copyText !== "undefined") {
+      const native = staging.querySelector("pre > button.copy-code-button");
+      if (native) {
+        const button = native.cloneNode(true);
+        native.replaceWith(button);
+        const text2 = reference.copyText;
+        owner.registerDomEvent(button, "click", () => {
+          void navigator.clipboard.writeText(text2);
+        });
+      }
+    }
+    target.classList.toggle("code-styler-pre-parent", staging.classList.contains("code-styler-pre-parent"));
+    target.replaceChildren(...Array.from(staging.childNodes));
+  } finally {
+    if (renders.get(target) === staging) renders.delete(target);
+  }
+}
+
 // src/Referencing.ts
-var referenceRenders = /* @__PURE__ */ new WeakMap();
 async function referenceCodeblockProcessor(source, codeblockElement, context, plugin) {
   var _a2;
   const codeblockSectionInfo = context.getSectionInfo(codeblockElement);
@@ -18707,32 +18745,13 @@ async function referenceCodeblockProcessor(source, codeblockElement, context, pl
   const codeblockLines = [codeblockSectionInfo.text.split("\n")[codeblockSectionInfo.lineStart], ...source.split("\n")];
   if (codeblockLines[codeblockLines.length - 1] !== "")
     codeblockLines.push("");
-  const renderingContainer = createDiv();
-  referenceRenders.set(codeblockElement, renderingContainer);
-  const reference = await getReference(codeblockLines, context.sourcePath, plugin);
-  if (referenceRenders.get(codeblockElement) !== renderingContainer)
-    return;
-  await import_obsidian6.MarkdownRenderer.render(plugin.app, reference.code, renderingContainer, context.sourcePath, plugin);
-  if (referenceRenders.get(codeblockElement) !== renderingContainer)
-    return;
-  const parameters = adjustReference(parseCodeblockParameters((_a2 = getParameterLine(codeblockLines)) != null ? _a2 : "", plugin.settings.currentTheme), reference);
-  await remakeCodeblocks(Array.from(renderingContainer.querySelectorAll("pre:not(.frontmatter)")), [parameters], context.sourcePath, true, false, plugin);
-  if (referenceRenders.get(codeblockElement) !== renderingContainer)
-    return;
-  const copyText = reference.copyText;
-  if (typeof copyText !== "undefined") {
-    const copyButton = renderingContainer.querySelector("pre > button.copy-code-button");
-    if (copyButton) {
-      const button = copyButton.cloneNode(true);
-      copyButton.replaceWith(button);
-      plugin.registerDomEvent(button, "click", () => {
-        void navigator.clipboard.writeText(copyText);
-      });
-    }
-  }
-  codeblockElement.classList.toggle("code-styler-pre-parent", renderingContainer.classList.contains("code-styler-pre-parent"));
-  codeblockElement.replaceChildren(...Array.from(renderingContainer.childNodes));
-  referenceRenders.delete(codeblockElement);
+  await renderReference(
+    () => getReference(codeblockLines, context.sourcePath, plugin),
+    codeblockElement,
+    parseCodeblockParameters((_a2 = getParameterLine(codeblockLines)) != null ? _a2 : "", plugin.settings.currentTheme),
+    context.sourcePath,
+    plugin
+  );
 }
 async function getReference(codeblockLines, sourcePath, plugin) {
   const reference = {
@@ -18761,15 +18780,25 @@ async function getReference(codeblockLines, sourcePath, plugin) {
     if (!await plugin.app.vault.adapter.exists(vaultPath))
       throw Error(`Local File does not exist at ${vaultPath}`);
     const codeContent = (await plugin.app.vault.adapter.read(vaultPath)).replace(/\r\n?/g, "\n");
-    if (referenceParameters.lines) {
-      reference.lines = referenceParameters.lines;
-      const sourceLines = codeContent.split("\n");
-      reference.copyText = reference.lines.map((line) => line === "..." ? line : sourceLines.slice(line[0] - 1, line[1]).join("\n")).join("\n");
-    }
-    reference.code = ["```", referenceParameters.language, " ", codeblockLines[0].substring(REFERENCE_CODEBLOCK.length).trim(), "\n", codeContent, "\n", "```"].join("");
+    reference.lines = referenceParameters.lines;
+    prepareReferenceContent(codeContent, reference, codeblockLines[0].substring(REFERENCE_CODEBLOCK.length).trim());
   } catch (error) {
     reference.code = `> [!error] ${(error instanceof Error ? error.message : String(error)).replace(/\n/g, "\n>")}`;
   }
+  return reference;
+}
+function prepareReferenceContent(content, reference, options = "") {
+  var _a2;
+  content = content.replace(/\r\n?/g, "\n");
+  if (reference.lines) {
+    const sourceLines = content.split("\n");
+    reference.copyText = reference.lines.map((line) => line === "..." ? line : sourceLines.slice(line[0] - 1, line[1]).join("\n")).join("\n");
+  }
+  const runs = (_a2 = content.match(/^[ \t]*`+/gm)) != null ? _a2 : [];
+  const fence = "`".repeat(runs.reduce((length, value) => Math.max(length, value.trimStart().length + 1), 3));
+  reference.code = `${fence}${reference.language} ${options}
+${content}
+${fence}`;
   return reference;
 }
 async function updateExternalReferencedFiles(plugin, sourcePath = void 0) {
@@ -18848,7 +18877,7 @@ async function updateExternalReference(reference, plugin) {
   var _a2, _b, _c;
   try {
     const sourceInfo = await parseExternalReference(reference);
-    const content = await (0, import_obsidian6.request)((_a2 = sourceInfo.rawUrl) != null ? _a2 : reference.path);
+    const content = await (0, import_obsidian7.request)((_a2 = sourceInfo.rawUrl) != null ? _a2 : reference.path);
     await plugin.app.vault.adapter.write((_b = reference == null ? void 0 : reference.external) == null ? void 0 : _b.storePath, content);
     await plugin.app.vault.adapter.write(((_c = reference == null ? void 0 : reference.external) == null ? void 0 : _c.storePath) + EXTERNAL_REFERENCE_INFO_SUFFIX, JSON.stringify(sourceInfo));
   } catch (error) {
@@ -18912,7 +18941,7 @@ function getRelativePath(filePath, sourcePath) {
       filePath = filePath.substring(3);
     else
       throw Error('Path references outside vault, too many "../"s used');
-  return (0, import_obsidian6.normalizePath)([...vaultDirs, filePath].join("/"));
+  return (0, import_obsidian7.normalizePath)([...vaultDirs, filePath].join("/"));
 }
 
 // src/Parsing/CodeblockParsing.ts
@@ -18961,7 +18990,27 @@ async function parseCodeblock(codeblockLines, plugin, plugins, sourcePath) {
   return await (typeof sourcePath !== "undefined" ? pluginAdjustParameters(codeblockParameters, plugin, plugins, codeblockLines, sourcePath) : pluginAdjustParameters(codeblockParameters, plugin, plugins, codeblockLines));
 }
 function parseCodeblockParameters(parameterLine, theme) {
-  const codeblockParameters = {
+  const codeblockParameters = createCodeblockParameters();
+  if (parameterLine.startsWith("```"))
+    parameterLine = parameterLine.replace(/^```+(?=[^`]|$)/, "");
+  else if (parameterLine.startsWith("~~~"))
+    parameterLine = parameterLine.replace(/^~~~+(?=[^~]|$)/, "");
+  else
+    return codeblockParameters;
+  const rmdMatch = /^\{(.+)\} *$/.exec(parameterLine);
+  if (rmdMatch)
+    parameterLine = rmdMatch[1];
+  const languageBreak = parameterLine.indexOf(" ");
+  codeblockParameters.language = parameterLine.slice(0, languageBreak !== -1 ? languageBreak : parameterLine.length).toLowerCase();
+  if (languageBreak === -1)
+    return codeblockParameters;
+  parameterLine = parameterLine.slice(languageBreak + 1);
+  if (rmdMatch)
+    parameterLine = "title:" + parameterLine;
+  return applyCodeblockParameters(parameterLine, codeblockParameters, theme);
+}
+function createCodeblockParameters() {
+  return {
     language: "",
     title: "",
     reference: "",
@@ -18989,27 +19038,55 @@ function parseCodeblockParameters(parameterLine, theme) {
     },
     ignore: false
   };
-  if (parameterLine.startsWith("```"))
-    parameterLine = parameterLine.replace(/^```+(?=[^`]|$)/, "");
-  else if (parameterLine.startsWith("~~~"))
-    parameterLine = parameterLine.replace(/^~~~+(?=[^~]|$)/, "");
-  else
-    return codeblockParameters;
-  const rmdMatch = /^\{(.+)\} *$/.exec(parameterLine);
-  if (rmdMatch)
-    parameterLine = rmdMatch[1];
-  const languageBreak = parameterLine.indexOf(" ");
-  codeblockParameters.language = parameterLine.slice(0, languageBreak !== -1 ? languageBreak : parameterLine.length).toLowerCase();
-  if (languageBreak === -1)
-    return codeblockParameters;
-  parameterLine = parameterLine.slice(languageBreak + 1);
-  if (rmdMatch)
-    parameterLine = "title:" + parameterLine;
-  const parameterStrings = parameterLine.match(/(?:(?:ref|reference|title):(?:\[\[.*?\]\]|\[.*?\]\(.+\))|[^\s"']+|"[^"]*"|'[^']*')+/g);
-  if (!parameterStrings)
-    return codeblockParameters;
-  parameterStrings.forEach((parameterString) => parseCodeblockParameterString(parameterString.replace(/(?:^,|,$)/g, ""), codeblockParameters, theme));
-  return codeblockParameters;
+}
+function splitCodeblockParameters(value) {
+  const tokens = [];
+  let index2 = 0;
+  while (index2 < value.length) {
+    if (/\s/.test(value[index2])) {
+      index2++;
+      continue;
+    }
+    const start = index2;
+    const link = /^(?:ref|reference|title)[:=](\[\[|\[)/.exec(value.slice(index2));
+    if (link) {
+      let end = -1;
+      if (link[1] === "[[") {
+        const close = value.indexOf("]]", index2 + link[0].length);
+        if (close >= 0) end = close + 2;
+      } else {
+        const open = value.indexOf("](", index2 + link[0].length);
+        if (open >= 0) {
+          let depth = 1, cursor = open + 2;
+          for (; cursor < value.length && depth; cursor++) {
+            if (value[cursor] === "\\") cursor++;
+            else if (value[cursor] === "(") depth++;
+            else if (value[cursor] === ")") depth--;
+          }
+          if (!depth) end = cursor;
+        }
+      }
+      if (end >= 0) {
+        tokens.push(value.slice(start, end));
+        index2 = end;
+        continue;
+      }
+    }
+    let quote = "";
+    for (; index2 < value.length; index2++) {
+      const character = value[index2];
+      if (quote) {
+        if (character === quote) quote = "";
+      } else if (character === '"' || character === "'") quote = character;
+      else if (/\s/.test(character)) break;
+    }
+    tokens.push(value.slice(start, index2));
+  }
+  return tokens;
+}
+function applyCodeblockParameters(value, parameters, theme) {
+  splitCodeblockParameters(value).forEach((token) => parseCodeblockParameterString(token.replace(/(?:^,|,$)/g, ""), parameters, theme));
+  return parameters;
 }
 async function pluginAdjustParameters(codeblockParameters, plugin, plugins, codeblockLines, sourcePath) {
   if (codeblockParameters.language === "reference") {
@@ -19254,7 +19331,7 @@ function isLanguageIgnored(language, excludedLanguagesString) {
   return parseRegexExcludedLanguages(excludedLanguagesString).some((regexExcludedLanguage) => regexExcludedLanguage.test(language));
 }
 function isCodeblockIgnored(language, whitelistedCodeblocksString) {
-  return language in import_obsidian7.MarkdownPreviewRenderer.codeBlockPostProcessors && !parseRegexExcludedLanguages(whitelistedCodeblocksString).some((regexExcludedLanguage) => regexExcludedLanguage.test(language));
+  return language in import_obsidian8.MarkdownPreviewRenderer.codeBlockPostProcessors && !parseRegexExcludedLanguages(whitelistedCodeblocksString).some((regexExcludedLanguage) => regexExcludedLanguage.test(language));
 }
 function parseRegexExcludedLanguages(excludedLanguagesString) {
   return excludedLanguagesString.split(",").map((regexLanguage) => new RegExp(`^${regexLanguage.trim().replace(/\*/g, ".+")}$`, "i"));
@@ -19384,7 +19461,7 @@ function createCodeblockCodeMirrorExtensions(settings, plugin) {
         click: function(event, view) {
           var _a2, _b, _c;
           if (event.target.classList.contains("code-styler-source-link") && event.metaKey === true) {
-            const sourcePath = (_c = (_b = (_a2 = view.state.field(import_obsidian8.editorInfoField)) == null ? void 0 : _a2.file) == null ? void 0 : _b.path) != null ? _c : "";
+            const sourcePath = (_c = (_b = (_a2 = view.state.field(import_obsidian9.editorInfoField)) == null ? void 0 : _a2.file) == null ? void 0 : _b.path) != null ? _c : "";
             const destination = event.target.getAttribute("destination");
             if (destination)
               plugin.app.workspace.openLinkText(destination, sourcePath, true);
@@ -19396,8 +19473,8 @@ function createCodeblockCodeMirrorExtensions(settings, plugin) {
   const ignoreListener = import_view.EditorView.updateListener.of((update) => {
     const livePreviewExtensions = livePreviewCompartment.get(update.state);
     const toIgnore = isSourceMode(update.state);
-    const fileIgnore = isFileIgnored(update.state) && !(Array.isArray(livePreviewExtensions) && livePreviewExtensions.length === 0);
-    const fileUnignore = !toIgnore && !isFileIgnored(update.state) && (Array.isArray(livePreviewExtensions) && livePreviewExtensions.length === 0);
+    const fileIgnore = isFileIgnored(update.state, plugin) && !(Array.isArray(livePreviewExtensions) && livePreviewExtensions.length === 0);
+    const fileUnignore = !toIgnore && !isFileIgnored(update.state, plugin) && (Array.isArray(livePreviewExtensions) && livePreviewExtensions.length === 0);
     if (isSourceMode(update.startState) !== toIgnore || fileIgnore || fileUnignore) {
       update.view.dispatch({ effects: livePreviewCompartment.reconfigure(toIgnore || fileIgnore ? [] : [headerDecorations, lineDecorations, foldDecorations, hiddenDecorations]) });
       if (!toIgnore && !fileIgnore)
@@ -19406,8 +19483,8 @@ function createCodeblockCodeMirrorExtensions(settings, plugin) {
   });
   const ignoreFileListener = import_view.EditorView.updateListener.of((update) => {
     const ignoreExtensions = ignoreCompartment.get(update.state);
-    const fileIgnore = isFileIgnored(update.state) && !(Array.isArray(ignoreExtensions) && ignoreExtensions.length === 0);
-    const fileUnignore = !isFileIgnored(update.state) && (Array.isArray(ignoreExtensions) && ignoreExtensions.length === 0);
+    const fileIgnore = isFileIgnored(update.state, plugin) && !(Array.isArray(ignoreExtensions) && ignoreExtensions.length === 0);
+    const fileUnignore = !isFileIgnored(update.state, plugin) && (Array.isArray(ignoreExtensions) && ignoreExtensions.length === 0);
     if (fileIgnore || fileUnignore)
       update.view.dispatch({ effects: ignoreCompartment.reconfigure(fileIgnore ? [] : inlineDecorations) });
   });
@@ -19430,10 +19507,10 @@ function createCodeblockCodeMirrorExtensions(settings, plugin) {
   const charWidthState = import_state.StateField.define({
     //TODO (@mayurankv) Improve implementation
     create(state) {
-      return state.field(import_obsidian8.editorEditorField).defaultCharacterWidth * 1.105;
+      return state.field(import_obsidian9.editorEditorField).defaultCharacterWidth * 1.105;
     },
     update(value, transaction) {
-      return transaction.state.field(import_obsidian8.editorEditorField).defaultCharacterWidth * 1.105;
+      return transaction.state.field(import_obsidian9.editorEditorField).defaultCharacterWidth * 1.105;
     }
   });
   const headerDecorations = import_state.StateField.define({
@@ -19593,7 +19670,7 @@ function createCodeblockCodeMirrorExtensions(settings, plugin) {
     }
     toDOM() {
       const linkParentElement = createDiv({ attr: { class: "code-styler-comment-link" } });
-      import_obsidian8.MarkdownRenderer.render(plugin.app, this.linkText, linkParentElement, this.sourcePath, plugin);
+      import_obsidian9.MarkdownRenderer.render(plugin.app, this.linkText, linkParentElement, this.sourcePath, plugin);
       return linkParentElement;
     }
   }
@@ -19642,7 +19719,7 @@ function createCodeblockCodeMirrorExtensions(settings, plugin) {
   function buildHeaderDecorations(state, foldValue = (position3, defaultFold) => defaultFold) {
     var _a2, _b, _c;
     const builder = new import_state.RangeSetBuilder();
-    const sourcePath = (_c = (_b = (_a2 = state.field(import_obsidian8.editorInfoField)) == null ? void 0 : _a2.file) == null ? void 0 : _b.path) != null ? _c : "";
+    const sourcePath = (_c = (_b = (_a2 = state.field(import_obsidian9.editorInfoField)) == null ? void 0 : _a2.file) == null ? void 0 : _b.path) != null ? _c : "";
     let codeblockParameters;
     (0, import_language.syntaxTree)(state).iterate({
       enter: (syntaxNode) => {
@@ -19661,7 +19738,7 @@ function createCodeblockCodeMirrorExtensions(settings, plugin) {
   function buildLineDecorations(state) {
     var _a2, _b, _c, _d, _e;
     const builder = new import_state.RangeSetBuilder();
-    const sourcePath = (_c = (_b = (_a2 = state.field(import_obsidian8.editorInfoField)) == null ? void 0 : _a2.file) == null ? void 0 : _b.path) != null ? _c : "";
+    const sourcePath = (_c = (_b = (_a2 = state.field(import_obsidian9.editorInfoField)) == null ? void 0 : _a2.file) == null ? void 0 : _b.path) != null ? _c : "";
     const sourceMode = isSourceMode(state);
     for (let iter = ((_d = state.field(headerDecorations, false)) != null ? _d : import_view.Decoration.none).iter(); iter.value !== null; iter.next()) {
       const foldStart = state.doc.lineAt(iter.from);
@@ -19873,6 +19950,7 @@ function modeHighlight({ start, text: text2, language }, builder) {
   }
 }
 function editingDocumentFold(view, toFold) {
+  view.dom.querySelectorAll(".code-styler-embed").forEach((root2) => readingDocumentFold(root2, toFold));
   view.dispatch({ effects: foldAll.of(typeof toFold !== "undefined" ? { toFold } : {}) });
   view.requestMeasure();
 }
@@ -19891,10 +19969,10 @@ function foldRegion({ from: foldFrom, to: foldTo, value: { spec: { language } } 
 function unfoldRegion({ from: foldFrom, to: foldTo }) {
   return { filter: (from, to) => to <= foldFrom || from >= foldTo, filterFrom: foldFrom, filterTo: foldTo };
 }
-function removeFoldLanguages(languages) {
+function removeFoldLanguages(languages2) {
   return { filter: (from, to, value) => {
     var _a2;
-    return !languages.includes((_a2 = value == null ? void 0 : value.spec) == null ? void 0 : _a2.language);
+    return !languages2.includes((_a2 = value == null ? void 0 : value.spec) == null ? void 0 : _a2.language);
   } };
 }
 function unhideFoldUpdate(range) {
@@ -19906,22 +19984,405 @@ function foldDecoration(language) {
 function rangeInteraction(from, to, range) {
   return from <= range.head && range.head <= to || from <= range.anchor && range.anchor <= to;
 }
-function isFileIgnored(state) {
+function isFileIgnored(state, plugin) {
   var _a2, _b, _c, _d, _e;
-  const filePath = (_b = (_a2 = state.field(import_obsidian8.editorInfoField)) == null ? void 0 : _a2.file) == null ? void 0 : _b.path;
+  const filePath = (_b = (_a2 = state.field(import_obsidian9.editorInfoField)) == null ? void 0 : _a2.file) == null ? void 0 : _b.path;
   if (typeof filePath !== "undefined")
-    return ((_e = (_d = (_c = this.app.metadataCache.getCache(filePath)) == null ? void 0 : _c.frontmatter) == null ? void 0 : _d["code-styler-ignore"]) == null ? void 0 : _e.toString()) === "true";
+    return ((_e = (_d = (_c = plugin.app.metadataCache.getCache(filePath)) == null ? void 0 : _c.frontmatter) == null ? void 0 : _d["code-styler-ignore"]) == null ? void 0 : _e.toString()) === "true";
   return false;
 }
 function isSourceMode(state) {
-  return !state.field(import_obsidian8.editorLivePreviewField);
+  return !state.field(import_obsidian9.editorLivePreviewField);
 }
 function setDifference(array1, array2) {
   return array1.filter((element3) => !array2.includes(element3));
 }
 
+// src/CodeEmbeds.ts
+var import_obsidian11 = require("obsidian");
+var import_language2 = require("@codemirror/language");
+var import_state2 = require("@codemirror/state");
+var import_view2 = require("@codemirror/view");
+
+// src/Parsing/CodeEmbedParsing.ts
+var nativeTypes = /* @__PURE__ */ new Set(["md", "markdown", "mdown", "mkd", "mkdn", "mdwn", "rmd", "qmd", "svg", "canvas", "base"]);
+var plainTypes = /* @__PURE__ */ new Set(["txt", "text", "log", "csv", "tsv"]);
+var languages = /* @__PURE__ */ new Map();
+function codeEmbedLanguage(path) {
+  var _a2, _b, _c;
+  const extension = (_b = (_a2 = path.split(".").pop()) == null ? void 0 : _a2.toLowerCase()) != null ? _b : "";
+  if (nativeTypes.has(extension)) return;
+  if (plainTypes.has(extension)) return "text";
+  if (!languages.has(extension)) {
+    const modes = window.CodeMirror.modeInfo;
+    const mode = modes.find((value) => {
+      var _a3;
+      return (_a3 = value.ext) == null ? void 0 : _a3.includes(extension);
+    });
+    const language = mode && mode.mode !== "reference" ? LANGUAGE_NAMES[extension] ? extension : (_c = Object.keys(LANGUAGE_NAMES).find((key2) => LANGUAGE_NAMES[key2] === mode.name)) != null ? _c : mode.mode : void 0;
+    languages.set(extension, language);
+  }
+  return languages.get(extension);
+}
+function codeEmbedTarget(value) {
+  const pipe = value.indexOf("|");
+  const path = (pipe < 0 ? value : value.slice(0, pipe)).trim().normalize("NFC");
+  if (!path || /^(?:[a-z][\w+.-]*:|\/\/)/i.test(path) || path.includes("#")) return;
+  return { path, alias: pipe < 0 ? "" : value.slice(pipe + 1).trim() };
+}
+function parseCodeEmbedOptions(alias, language, theme) {
+  var _a2;
+  const parameters = createCodeblockParameters();
+  parameters.language = language;
+  const tokens = splitCodeblockParameters(alias);
+  const first = (_a2 = tokens[0]) != null ? _a2 : "";
+  const parameter = /^(?:[@#]|(?:title|ref|reference|ln)[:=]|fold(?:[:=]|$)|unwrap(?:[:=]|$)|wrap$|ignore$)/.test(first) || /^(\w+)[:=]/.test(first) && (first.split(/[:=]/)[0] === "hl" || first.split(/[:=]/)[0] in theme.colours.light.highlights.alternativeHighlights);
+  if (!parameter) {
+    parameters.title = alias;
+    return { parameters };
+  }
+  let lines;
+  for (const token of tokens) {
+    if (token.startsWith("@") || token.startsWith("#")) {
+      let value = token.slice(1);
+      if (/^(["']).*\1$/.test(value)) value = value.slice(1, -1);
+      const selection = parseReferenceLines(value);
+      if (token[0] === "@") lines = selection;
+      else applyCodeblockParameters("hl:" + value.replace(/\s+/g, ""), parameters, theme);
+    } else applyCodeblockParameters(token, parameters, theme);
+  }
+  return { parameters, lines };
+}
+
+// src/CodeEmbedRefreshing.ts
+var import_obsidian10 = require("obsidian");
+var CODE_EMBED_AUTO_REFRESH_LIMIT = 256 * 1024;
+var CodeEmbedRefreshing = class extends import_obsidian10.Component {
+  constructor(plugin) {
+    super();
+    this.plugin = plugin;
+    this.byFile = /* @__PURE__ */ new Map();
+    this.unresolved = /* @__PURE__ */ new Set();
+    this.pending = /* @__PURE__ */ new Set();
+    this.dormant = /* @__PURE__ */ new Set();
+    const vault = plugin.app.vault;
+    this.registerEvent(vault.on("modify", (file) => this.changed(file.path)));
+    this.registerEvent(vault.on("delete", (file) => this.changed(file.path)));
+    this.registerEvent(vault.on("rename", (file, oldPath) => {
+      var _a2;
+      for (const [path, entries] of this.byFile) for (const entry of entries)
+        if (path === oldPath || path.startsWith(oldPath + "/") || entry.host === file || ((_a2 = entry.host) == null ? void 0 : _a2.path.startsWith(file.path + "/"))) this.schedule(entry);
+      for (const entry of this.unresolved) if (entry.host === file || entry.resolve()) this.schedule(entry);
+    }));
+    this.registerEvent(vault.on("create", (file) => {
+      var _a2;
+      if (!(file instanceof import_obsidian10.TFile)) return;
+      for (const entry of this.unresolved) if (((_a2 = entry.resolve()) == null ? void 0 : _a2.path) === file.path) this.schedule(entry);
+    }));
+    this.registerEvent(plugin.app.workspace.on("active-leaf-change", () => this.resume()));
+    this.registerEvent(plugin.app.workspace.on("layout-change", () => this.resume()));
+  }
+  watch(resolve, render, owner, host, active = () => true, defer) {
+    const entry = { resolve, render, host, active, defer };
+    owner.register(() => {
+      entry.cancelled = true;
+      this.remove(entry);
+      this.pending.delete(entry);
+      if (!this.pending.size && this.timer !== void 0) {
+        window.clearTimeout(this.timer);
+        this.timer = void 0;
+      }
+    });
+    return this.refresh([entry], true);
+  }
+  resume() {
+    for (const entry of this.dormant) if (entry.active()) {
+      this.dormant.delete(entry);
+      this.schedule(entry);
+    }
+  }
+  remove(entry) {
+    if (entry.path) {
+      const entries = this.byFile.get(entry.path);
+      entries == null ? void 0 : entries.delete(entry);
+      if (!(entries == null ? void 0 : entries.size)) this.byFile.delete(entry.path);
+    }
+    this.unresolved.delete(entry);
+    this.dormant.delete(entry);
+  }
+  changed(path) {
+    var _a2;
+    for (const entry of (_a2 = this.byFile.get(path)) != null ? _a2 : []) this.schedule(entry);
+  }
+  schedule(entry) {
+    this.pending.add(entry);
+    if (this.timer !== void 0) window.clearTimeout(this.timer);
+    this.timer = window.setTimeout(() => {
+      this.timer = void 0;
+      const entries = Array.from(this.pending);
+      this.pending.clear();
+      void this.refresh(entries);
+    }, 250);
+  }
+  async refresh(entries, force = false) {
+    if (force) {
+      for (const entry of entries) this.pending.delete(entry);
+      if (!this.pending.size && this.timer !== void 0) {
+        window.clearTimeout(this.timer);
+        this.timer = void 0;
+      }
+    }
+    const reads = /* @__PURE__ */ new Map();
+    await Promise.allSettled(entries.map((entry) => {
+      var _a2;
+      if (entry.cancelled) return;
+      if (!force && !entry.active()) {
+        this.dormant.add(entry);
+        return;
+      }
+      this.remove(entry);
+      const file = entry.resolve();
+      entry.path = file == null ? void 0 : file.path;
+      if (!file) {
+        this.unresolved.add(entry);
+        return entry.render(null);
+      }
+      let subscribers = this.byFile.get(file.path);
+      if (!subscribers) this.byFile.set(file.path, subscribers = /* @__PURE__ */ new Set());
+      subscribers.add(entry);
+      if (!force && file.stat.size > CODE_EMBED_AUTO_REFRESH_LIMIT && ((_a2 = entry.defer) == null ? void 0 : _a2.call(entry, () => this.refresh([entry], true)))) return;
+      return entry.render(file, () => {
+        let content = reads.get(file.path);
+        if (!content) reads.set(file.path, content = this.plugin.app.vault.read(file));
+        return content;
+      });
+    }));
+  }
+  onunload() {
+    if (this.timer !== void 0) window.clearTimeout(this.timer);
+    this.timer = void 0;
+    this.byFile.clear();
+    this.unresolved.clear();
+    this.pending.clear();
+    this.dormant.clear();
+  }
+};
+
+// src/CodeEmbeds.ts
+var embedClass = "code-styler-embed";
+function registerCodeEmbeds(plugin) {
+  const refreshing = plugin.addChild(new CodeEmbedRefreshing(plugin));
+  const readingOwners = /* @__PURE__ */ new Set();
+  const ignored = (path) => {
+    var _a2, _b;
+    return ((_b = (_a2 = plugin.app.metadataCache.getCache(path)) == null ? void 0 : _a2.frontmatter) == null ? void 0 : _b["code-styler-ignore"]) === true;
+  };
+  function describe(value, sourcePath) {
+    var _a2;
+    const target = codeEmbedTarget(value);
+    if (!target) return;
+    const file = plugin.app.metadataCache.getFirstLinkpathDest(target.path, sourcePath);
+    const language = codeEmbedLanguage((_a2 = file == null ? void 0 : file.path) != null ? _a2 : target.path);
+    if (language) return { ...target, language };
+  }
+  function mount(target, embed, sourcePath, owner, view) {
+    var _a2;
+    const host = (_a2 = plugin.app.vault.getFileByPath(sourcePath)) != null ? _a2 : void 0;
+    let alive = true, generation = 0;
+    let displayed, pending;
+    let refreshSource;
+    owner.register(() => {
+      alive = false;
+      generation++;
+    });
+    function defer(refresh) {
+      var _a3;
+      if (!alive || !displayed) return false;
+      if (pending) {
+        generation++;
+        owner.removeChild(pending);
+        pending = void 0;
+      }
+      refreshSource = refresh;
+      target.dataset.codeStylerStale = "true";
+      let button = target.querySelector(".code-styler-embed-refresh");
+      if (!button) {
+        button = document.createElement("button");
+        button.type = "button";
+        button.className = "code-styler-embed-refresh clickable-icon";
+        button.title = "Source changed \u2014 refresh code";
+        button.setAttribute("aria-label", button.title);
+        (0, import_obsidian11.setIcon)(button, "refresh-cw");
+        ((_a3 = target.querySelector(".code-styler-header-container")) != null ? _a3 : target).prepend(button);
+        const control = button;
+        displayed.registerDomEvent(control, "click", async () => {
+          if (control.disabled) return;
+          control.disabled = true;
+          try {
+            await refresh();
+          } finally {
+            if (alive && control.isConnected && !pending) control.disabled = false;
+          }
+        });
+        view == null ? void 0 : view.requestMeasure();
+      }
+      button.disabled = false;
+      return true;
+    }
+    return refreshing.watch(() => {
+      var _a3;
+      return plugin.app.metadataCache.getFirstLinkpathDest(embed.path, (_a3 = host == null ? void 0 : host.path) != null ? _a3 : sourcePath);
+    }, async (file, read) => {
+      var _a3, _b;
+      const revision = ++generation;
+      if (pending) owner.removeChild(pending);
+      const rendering = owner.addChild(new import_obsidian11.Component());
+      pending = rendering;
+      let live = true;
+      rendering.register(() => {
+        live = false;
+      });
+      const current = () => alive && live && generation === revision;
+      const previous = target.querySelector("pre.code-styler-pre");
+      const parameters = createCodeblockParameters();
+      let failed = false;
+      const load = async () => {
+        try {
+          const parsed = parseCodeEmbedOptions(embed.alias, embed.language, plugin.settings.currentTheme);
+          Object.assign(parameters, parsed.parameters);
+          if (!file || !read) throw Error(`Local File does not exist at ${embed.path}`);
+          const content = (await read()).replace(/\r\n?/g, "\n");
+          return prepareReferenceContent(content, { path: file.path, language: embed.language, code: "", lines: parsed.lines, copyText: content });
+        } catch (error) {
+          failed = true;
+          return { path: embed.path, language: embed.language, code: `> [!error] ${String(error instanceof Error ? error.message : error).replace(/\n/g, "\n>")}` };
+        }
+      };
+      try {
+        await renderReference(load, target, parameters, (_a3 = host == null ? void 0 : host.path) != null ? _a3 : sourcePath, plugin, rendering, current);
+      } catch (error) {
+        failed = true;
+        if (current()) target.replaceChildren(createDiv({ cls: "code-styler-embed-error", text: String(error) }));
+      }
+      if (!current()) return;
+      if (previous) (_b = target.querySelector("pre.code-styler-pre")) == null ? void 0 : _b.classList.toggle("code-styler-folded", previous.classList.contains("code-styler-folded"));
+      if (displayed) owner.removeChild(displayed);
+      displayed = rendering;
+      pending = void 0;
+      delete target.dataset.codeStylerStale;
+      if (failed && file && file.stat.size > CODE_EMBED_AUTO_REFRESH_LIMIT && refreshSource) defer(refreshSource);
+      else refreshSource = void 0;
+      view == null ? void 0 : view.requestMeasure();
+    }, owner, host, () => target.isConnected && target.isShown(), defer);
+  }
+  function reading(element3, context) {
+    var _a2, _b, _c;
+    if (!context.sourcePath || ((_a2 = context.frontmatter) == null ? void 0 : _a2["code-styler-ignore"]) === true || ignored(context.sourcePath) || element3.closest(`.${embedClass}, .code-styler-rendering`)) return;
+    const targets = [...element3.matches(".internal-embed[src]") ? [element3] : [], ...Array.from(element3.querySelectorAll(".internal-embed[src]"))];
+    const tasks = [];
+    for (const target of targets) {
+      if (target.classList.contains("is-loaded")) continue;
+      const embed = describe(((_b = target.getAttribute("src")) != null ? _b : "") + "|" + ((_c = target.getAttribute("alt")) != null ? _c : ""), context.sourcePath);
+      if (!embed) continue;
+      const classes = target.className, children = Array.from(target.childNodes);
+      target.classList.add(embedClass, "is-loaded");
+      const owner = new import_obsidian11.MarkdownRenderChild(target);
+      readingOwners.add(owner);
+      owner.register(() => {
+        readingOwners.delete(owner);
+        if (target.isConnected) {
+          target.className = classes;
+          target.replaceChildren(...children);
+        }
+      });
+      context.addChild(owner);
+      tasks.push(mount(target, embed, context.sourcePath, owner));
+    }
+    return Promise.all(tasks);
+  }
+  plugin.registerMarkdownPostProcessor(reading);
+  class CodeEmbedWidget extends import_view2.WidgetType {
+    constructor(embed, sourcePath, from, to, configuration) {
+      super();
+      this.embed = embed;
+      this.sourcePath = sourcePath;
+      this.from = from;
+      this.to = to;
+      this.configuration = configuration;
+    }
+    eq(other) {
+      return this.sourcePath === other.sourcePath && this.from === other.from && this.to === other.to && this.embed.path === other.embed.path && this.embed.alias === other.embed.alias && this.configuration === other.configuration;
+    }
+    toDOM(view) {
+      const root2 = createDiv({ cls: `${embedClass} cm-embed-block markdown-rendered interactive-child` });
+      const content = root2.appendChild(createDiv());
+      const owner = this.owner = plugin.addChild(new import_obsidian11.Component());
+      void mount(content, this.embed, this.sourcePath, owner, view);
+      const actions = root2.appendChild(createDiv({ cls: "embed-actions" }));
+      const edit = actions.appendChild(document.createElement("button"));
+      edit.className = "clickable-icon embed-action edit-block-button";
+      edit.setAttribute("aria-label", "Edit embed");
+      (0, import_obsidian11.setIcon)(edit, "pencil");
+      owner.registerDomEvent(edit, "click", () => {
+        view.dispatch({ selection: { anchor: this.from, head: this.to } });
+        view.focus();
+      });
+      return root2;
+    }
+    destroy() {
+      if (this.owner) plugin.removeChild(this.owner);
+      this.owner = void 0;
+    }
+  }
+  function build(state) {
+    var _a2, _b;
+    const sourcePath = (_b = (_a2 = state.field(import_obsidian11.editorInfoField, false)) == null ? void 0 : _a2.file) == null ? void 0 : _b.path;
+    if (!sourcePath || !state.field(import_obsidian11.editorLivePreviewField, false) || ignored(sourcePath)) return import_view2.Decoration.none;
+    const decorations = [];
+    let configuration;
+    (0, import_language2.syntaxTree)(state).iterate({ enter(node) {
+      if (!node.name.includes("formatting-embed") || !node.name.includes("link-start")) return;
+      const line = state.doc.lineAt(node.from);
+      const end = line.text.indexOf("]]", node.to - line.from);
+      if (end < 0) return;
+      const to = line.from + end + 2;
+      const value = state.doc.sliceString(node.from + 3, to - 2);
+      if (value.includes("[[")) return;
+      const embed = describe(value, sourcePath);
+      if (!embed || state.selection.ranges.some((range) => range.from <= to && range.to >= node.from)) return;
+      const standalone = node.from === line.from && !line.text.slice(end + 2).trim();
+      const rangeEnd = standalone ? line.to : to;
+      configuration != null ? configuration : configuration = JSON.stringify([plugin.settings.currentTheme.settings, Object.keys(plugin.settings.currentTheme.colours.light.highlights.alternativeHighlights), plugin.settings.excludedLanguages]);
+      decorations.push(import_view2.Decoration.replace({
+        widget: new CodeEmbedWidget(embed, sourcePath, node.from, to, configuration),
+        block: standalone,
+        ...standalone && rangeEnd === state.doc.length ? { inclusiveEnd: false } : {}
+      }).range(node.from, rangeEnd));
+    } });
+    return import_view2.Decoration.set(decorations, true);
+  }
+  const field = import_state2.StateField.define({
+    create: build,
+    update(value, transaction) {
+      return transaction.docChanged || transaction.selection || transaction.reconfigured || transaction.effects.length || (0, import_language2.syntaxTree)(transaction.startState) !== (0, import_language2.syntaxTree)(transaction.state) ? build(transaction.state) : value;
+    },
+    provide: (value) => import_view2.EditorView.decorations.from(value)
+  });
+  plugin.registerEditorExtension(import_state2.Prec.highest(field));
+  plugin.registerEditorExtension(import_view2.ViewPlugin.define(() => ({ update: () => refreshing.resume() })));
+  plugin.register(() => {
+    const targets = Array.from(readingOwners, (owner) => owner.containerEl);
+    for (const owner of readingOwners) owner.unload();
+    readingOwners.clear();
+    queueMicrotask(() => plugin.app.workspace.iterateAllLeaves((leaf) => {
+      const view = leaf.view;
+      if (view instanceof import_obsidian11.MarkdownView && targets.some((target) => view.contentEl.contains(target))) view.previewMode.rerender(true);
+    }));
+  });
+}
+
 // src/main.ts
-var CodeStylerPlugin = class extends import_obsidian9.Plugin {
+var CodeStylerPlugin = class extends import_obsidian12.Plugin {
   async onload() {
     await this.loadSettings();
     const settingsTab = new SettingsTab(this.app, this);
@@ -19940,6 +20401,7 @@ var CodeStylerPlugin = class extends import_obsidian9.Plugin {
     };
     this.executeCodeMutationObserver = executeCodeMutationObserver;
     addModes();
+    registerCodeEmbeds(this);
     this.registerMarkdownCodeBlockProcessor(REFERENCE_CODEBLOCK, async (source, el, ctx) => {
       await referenceCodeblockProcessor(source, el, ctx, this);
     });
@@ -19974,7 +20436,7 @@ var CodeStylerPlugin = class extends import_obsidian9.Plugin {
       }
     }, this));
     this.addCommand({ id: "fold-all", name: "Fold all codeblocks", callback: () => {
-      const activeView = this.app.workspace.getActiveViewOfType(import_obsidian9.MarkdownView);
+      const activeView = this.app.workspace.getActiveViewOfType(import_obsidian12.MarkdownView);
       if (activeView) {
         if (activeView.getMode() === "preview")
           readingDocumentFold(activeView.contentEl, true);
@@ -19983,7 +20445,7 @@ var CodeStylerPlugin = class extends import_obsidian9.Plugin {
       }
     } });
     this.addCommand({ id: "unfold-all", name: "Unfold all codeblocks", callback: () => {
-      const activeView = this.app.workspace.getActiveViewOfType(import_obsidian9.MarkdownView);
+      const activeView = this.app.workspace.getActiveViewOfType(import_obsidian12.MarkdownView);
       if (activeView) {
         if (activeView.getMode() === "preview")
           readingDocumentFold(activeView.contentEl, false);
@@ -19992,7 +20454,7 @@ var CodeStylerPlugin = class extends import_obsidian9.Plugin {
       }
     } });
     this.addCommand({ id: "reset-all", name: "Reset fold state for all codeblocks", callback: () => {
-      const activeView = this.app.workspace.getActiveViewOfType(import_obsidian9.MarkdownView);
+      const activeView = this.app.workspace.getActiveViewOfType(import_obsidian12.MarkdownView);
       if (activeView) {
         if (activeView.getMode() === "preview")
           readingDocumentFold(activeView.contentEl);
@@ -20044,7 +20506,7 @@ var CodeStylerPlugin = class extends import_obsidian9.Plugin {
   }
   renderReadingView() {
     this.app.workspace.iterateRootLeaves((leaf) => {
-      if (leaf.view instanceof import_obsidian9.MarkdownView && leaf.view.getMode() === "preview")
+      if (leaf.view instanceof import_obsidian12.MarkdownView && leaf.view.getMode() === "preview")
         leaf.view.previewMode.rerender(true);
     });
   }

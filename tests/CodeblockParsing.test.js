@@ -189,7 +189,7 @@ describe("reference line ranges", () => {
 		vi.stubGlobal("navigator", {clipboard: {writeText}});
 		await referenceCodeblockProcessor(block.slice(1,-1).join("\n"), element, context, plugin);
 		expect(render).toHaveBeenCalled();
-		expect(remakeCodeblocks).toHaveBeenCalledWith([pre], [expect.objectContaining({referenceLines: ["...",[1,3],"...","...",[20,21],"..."]})], "note.md", true, false, plugin);
+		expect(remakeCodeblocks).toHaveBeenCalledWith([pre], [expect.objectContaining({referenceLines: ["...",[1,3],"...","...",[20,21],"..."]})], "note.md", true, false, plugin, expect.objectContaining({owner:plugin,isCurrent:expect.any(Function)}));
 		expect(read).toHaveBeenCalledTimes(1);
 		expect(nativeButton.replaceWith).toHaveBeenCalledWith(button);
 		expect(element.classList.toggle).toHaveBeenCalledWith("code-styler-pre-parent",true);

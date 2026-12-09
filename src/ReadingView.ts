@@ -1,4 +1,4 @@
-import { MarkdownSectionInformation, CachedMetadata, sanitizeHTMLToDom, FrontMatterCache, MarkdownRenderer } from "obsidian";
+import { Component, MarkdownSectionInformation, CachedMetadata, sanitizeHTMLToDom, FrontMatterCache, MarkdownRenderer } from "obsidian";
 import { visitParents } from "unist-util-visit-parents";
 import { fromHtml } from "hast-util-from-html";
 import { toHtml } from "hast-util-to-html";
@@ -13,6 +13,7 @@ import { splitHighlightedLines } from "./Parsing/HighlightedLines";
 import { createHeader, createInlineOpener, getLineClass as getLineClasses } from "./CodeblockDecorating";
 
 export async function readingViewCodeblockDecoratingPostProcessor(element: HTMLElement, {sourcePath,getSectionInfo,frontmatter}: {sourcePath: string, getSectionInfo: (element: HTMLElement) => MarkdownSectionInformation | null, frontmatter: FrontMatterCache | undefined}, plugin: CodeStylerPlugin, editingEmbeds = false) {
+	if (element.closest(".code-styler-rendering, .code-styler-embed")) return;
 	const cache: CachedMetadata | null = plugin.app.metadataCache.getCache(sourcePath);
 	if (!sourcePath || !element || (frontmatter ?? cache?.frontmatter)?.["code-styler-ignore"] === true)
 		return;
@@ -110,7 +111,7 @@ async function retriggerProcessor(element: HTMLElement, context: {sourcePath: st
 	}
 }
 
-export async function remakeCodeblocks(codeblockPreElements: Array<HTMLElement>, codeblocksParameters: Array<CodeblockParameters>, sourcePath: string, dynamic: boolean, skipStyled: boolean, plugin: CodeStylerPlugin) {
+export async function remakeCodeblocks(codeblockPreElements: Array<HTMLElement>, codeblocksParameters: Array<CodeblockParameters>, sourcePath: string, dynamic: boolean, skipStyled: boolean, plugin: CodeStylerPlugin, rendering?: {owner: Component, isCurrent: () => boolean}) {
 	if (codeblockPreElements.length !== codeblocksParameters.length)
 		return;
 	for (const [key,codeblockPreElement] of Array.from(codeblockPreElements).entries()) {
@@ -119,21 +120,23 @@ export async function remakeCodeblocks(codeblockPreElements: Array<HTMLElement>,
 		if (!codeblockCodeElement)
 			return;
 		if (Array.from(codeblockCodeElement.classList).some(className => /^language-\S+/.test(className)))
-			while(!codeblockCodeElement.classList.contains("is-loaded"))
+			while(!codeblockCodeElement.classList.contains("is-loaded")) {
+				if (rendering && !rendering.isCurrent()) return;
 				await sleep(2);
+			}
 		if (skipStyled && codeblockCodeElement.querySelector("code [class*='code-styler-line']"))
 			continue;
 		if (isLanguageIgnored(codeblockParameters.language,plugin.settings.excludedLanguages) || codeblockParameters.ignore)
 			continue;
-		await remakeCodeblock(codeblockCodeElement,codeblockPreElement,codeblockParameters,sourcePath,dynamic,plugin);
+		await remakeCodeblock(codeblockCodeElement,codeblockPreElement,codeblockParameters,sourcePath,dynamic,plugin,rendering?.owner);
 	}
 }
 
-async function remakeCodeblock(codeblockCodeElement: HTMLElement, codeblockPreElement: HTMLElement, codeblockParameters: CodeblockParameters, sourcePath: string, dynamic: boolean, plugin: CodeStylerPlugin) {
-	if (dynamic)
+async function remakeCodeblock(codeblockCodeElement: HTMLElement, codeblockPreElement: HTMLElement, codeblockParameters: CodeblockParameters, sourcePath: string, dynamic: boolean, plugin: CodeStylerPlugin, owner: Component = plugin) {
+	if (dynamic && owner === plugin)
 		plugin.executeCodeMutationObserver.observe(codeblockPreElement,{childList: true,subtree: true,attributes: true,characterData: true}); // Add Execute Code Observer
 
-	insertHeader(codeblockPreElement,codeblockParameters,sourcePath,plugin,dynamic);
+	insertHeader(codeblockPreElement,codeblockParameters,sourcePath,plugin,dynamic,owner);
 
 	codeblockPreElement.classList.add(...getPreClasses(codeblockParameters,dynamic));
 	codeblockPreElement.setAttribute("defaultFold",codeblockParameters.fold.enabled.toString());
@@ -141,7 +144,7 @@ async function remakeCodeblock(codeblockCodeElement: HTMLElement, codeblockPreEl
 		codeblockPreElement.parentElement.classList.add("code-styler-pre-parent");
 
 	if (!codeblockCodeElement.querySelector("code [class*='code-styler-line']")) // Ignore styled lines
-		decorateCodeblockLines(codeblockCodeElement,codeblockParameters,sourcePath,plugin);
+		decorateCodeblockLines(codeblockCodeElement,codeblockParameters,sourcePath,plugin,owner);
 }
 async function remakeInlineCode(inlineCodeElement: HTMLElement, plugin: CodeStylerPlugin): Promise<void> {
 	if (!plugin.settings.currentTheme.settings.inline.syntaxHighlight || inlineCodeElement.classList.contains("code-styler-inline"))
@@ -177,7 +180,7 @@ async function getCodeblockPreElements(element: HTMLElement, specific: boolean,e
 		}
 	} else
 		codeblockPreElements = [];
-	return codeblockPreElements;
+	return codeblockPreElements.filter(pre => !pre.closest(".code-styler-embed, .code-styler-rendering"));
 }
 async function getCodeblocksParameters(sourcePath: string, cache: CachedMetadata | null, plugin: CodeStylerPlugin, editingEmbeds: boolean): Promise<Array<CodeblockParameters>> {
 	let codeblocksParameters: Array<CodeblockParameters> = [];
@@ -195,14 +198,14 @@ async function getCodeblocksParameters(sourcePath: string, cache: CachedMetadata
 		console.error(`Metadata cache not found for file: ${sourcePath}`);
 	return codeblocksParameters;
 }
-function insertHeader(codeblockPreElement: HTMLElement, codeblockParameters: CodeblockParameters, sourcePath: string, plugin: CodeStylerPlugin, dynamic: boolean): void {
-	const headerContainer = createHeader(codeblockParameters, plugin.settings.currentTheme.settings, sourcePath, plugin);
+function insertHeader(codeblockPreElement: HTMLElement, codeblockParameters: CodeblockParameters, sourcePath: string, plugin: CodeStylerPlugin, dynamic: boolean, owner: Component): void {
+	const headerContainer = createHeader(codeblockParameters, plugin.settings.currentTheme.settings, sourcePath, plugin, owner);
 	if (dynamic) {
 		const copyButton = codeblockPreElement.querySelector(":scope > button.copy-code-button");
 		if (copyButton)
 			headerContainer.dataset.copyLabel = copyButton.textContent ?? "";
 		headerContainer.addEventListener("click",(event)=>{
-			if (!(event.target as HTMLElement)?.closest("a.internal-link, a.external-link"))
+			if (!(event.target as HTMLElement)?.closest("a.internal-link, a.external-link, button"))
 				void toggleFold(codeblockPreElement);
 		});
 	}
@@ -243,11 +246,11 @@ function getPreClasses(codeblockParameters: CodeblockParameters, dynamic: boolea
 	}
 	return preClassList;
 }
-function decorateCodeblockLines(codeblockCodeElement: HTMLElement, codeblockParameters: CodeblockParameters, sourcePath: string, plugin: CodeStylerPlugin): void {
+function decorateCodeblockLines(codeblockCodeElement: HTMLElement, codeblockParameters: CodeblockParameters, sourcePath: string, plugin: CodeStylerPlugin, owner: Component): void {
 	if (codeblockParameters.referenceLines) {
 		// Highlight the full file before selecting rows to preserve multiline token context.
 		const ranges = codeblockParameters.referenceLines.filter((line): line is LineRange => line !== "...");
-		const lines = getCodeblockLines(codeblockCodeElement,sourcePath,plugin,ranges);
+		const lines = getCodeblockLines(codeblockCodeElement,sourcePath,plugin,ranges,owner);
 		codeblockParameters.referenceLines.forEach(line => {
 			if (line === "...") {
 				const separator = createDiv({cls: "code-styler-line"});
@@ -262,7 +265,7 @@ function decorateCodeblockLines(codeblockCodeElement: HTMLElement, codeblockPara
 		return;
 	}
 	let indentation = 0;
-	getCodeblockLines(codeblockCodeElement,sourcePath,plugin).forEach((line,index,codeblockLines) => {
+	getCodeblockLines(codeblockCodeElement,sourcePath,plugin,undefined,owner).forEach((line,index,codeblockLines) => {
 		const currentIndentation = countTabs(line);
 		if (currentIndentation > indentation) {
 			//TODO (@mayurankv) Add fold to previous point
@@ -278,7 +281,7 @@ function decorateCodeblockLines(codeblockCodeElement: HTMLElement, codeblockPara
 			insertLineWrapper(codeblockCodeElement,codeblockParameters,index+1,line,plugin.settings.currentTheme.settings.codeblock.lineNumbers);
 	});
 }
-function getCodeblockLines(codeblockCodeElement: HTMLElement, sourcePath: string, plugin: CodeStylerPlugin, ranges?: Array<LineRange>): Array<string> {
+function getCodeblockLines(codeblockCodeElement: HTMLElement, sourcePath: string, plugin: CodeStylerPlugin, ranges: Array<LineRange> | undefined, owner: Component): Array<string> {
 	const {lines, lineCount} = splitHighlightedLines(codeblockCodeElement.innerHTML,ranges);
 	const codeblockLines = new Array<string>(lineCount);
 	for (const [lineNumber, tree] of lines) {
@@ -288,7 +291,7 @@ function getCodeblockLines(codeblockCodeElement: HTMLElement, sourcePath: string
 					if (child.type !== "text")
 						result.push(child);
 					else
-						result = convertCommentLinks(result,child.value,sourcePath,plugin);
+						result = convertCommentLinks(result,child.value,sourcePath,plugin,owner);
 					return result;
 				},[]);
 			}
@@ -298,7 +301,7 @@ function getCodeblockLines(codeblockCodeElement: HTMLElement, sourcePath: string
 	codeblockCodeElement.innerHTML = "";
 	return lineCount === 1 ? ["",""] : codeblockLines;
 }
-function convertCommentLinks(result: Array<ElementContent>, commentText: string, sourcePath: string, plugin: CodeStylerPlugin): Array<ElementContent> {
+function convertCommentLinks(result: Array<ElementContent>, commentText: string, sourcePath: string, plugin: CodeStylerPlugin, owner: Component): Array<ElementContent> {
 	const linkMatches = [...commentText.matchAll(/(?:\[\[[^\]|\r\n]+?(?:\|[^\]|\r\n]+?)?\]\]|\[.*?\]\(.+\))/g)].reverse();
 	const newChildren = linkMatches.reduce((result: Array<ElementContent>, linkMatch: RegExpMatchArray): Array<ElementContent> => {
 		if (typeof linkMatch?.index === "undefined")
@@ -307,7 +310,7 @@ function convertCommentLinks(result: Array<ElementContent>, commentText: string,
 		result.push({type: "text",value: ending});
 		const linkText = commentText.slice(linkMatch.index, linkMatch.index + linkMatch[0].length);
 		const linkContainer = createDiv();
-		MarkdownRenderer.render(plugin.app, linkText, linkContainer, sourcePath, plugin);
+		MarkdownRenderer.render(plugin.app, linkText, linkContainer, sourcePath, owner);
 		const linkChild = (fromHtml(linkContainer.innerHTML,{fragment: true})?.children?.[0] as Element)?.children?.[0];
 		result.push(linkChild);
 		commentText = commentText.slice(0, linkMatch.index);

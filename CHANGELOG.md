@@ -22,7 +22,16 @@ See this project's [releases](/../../../releases).
 
 ### Added
 
+- Embed local source and plain-text files with `![[file|@selection #highlights title:... unwrap:...]]` in reading mode and Live Preview, sharing reference rendering and source line numbers.
+- Refresh affected local embeds after source changes, with batched reads, deferred hidden views and cleanup when embeds are removed.
+- Show a header refresh button after changes to embedded source files larger than 256 KiB, avoiding repeated automatic reads and highlighting while keeping the initial display intact.
 - Treat each comma in reference `lines` as one `...` line, including leading, trailing, and consecutive commas; ignore whitespace in the expression.
+
+### Fixed
+
+- Preserve a code embed's current fold state when refreshing its source.
+- Keep title and reference parameters separate when a header contains multiple Markdown links.
+- Preserve literal backtick fences in referenced source and use the correct app instance when checking editor ignore settings.
 
 ## [1.1.10] - 2026-12-08
 

@@ -61,24 +61,27 @@ export function parseReferenceParameters(source: string): ReferenceParameters {
 	if (typeof filePath === "undefined")
 		throw Error("No file specified");
 	const referenceParameters: ReferenceParameters = {filePath: filePath, language: passedParameters?.language ?? passedParameters?.lang ?? getLanguage(filePath)};
-	if (typeof passedParameters.lines !== "undefined") {
-		const selection = String(passedParameters.lines).replace(/\s+/g, "");
-		if (!selection)
-			throw Error(`Invalid line range: ${passedParameters.lines}`);
-		referenceParameters.lines = selection.split(/(,)/).filter(Boolean).map<ReferenceLine>(range => {
-			if (range === ",")
-				return "...";
-			const match = /^(\d+)(?:-(\d+))?$/.exec(range);
-			if (!match)
-				throw Error(`Invalid line range: ${range}`);
-			const start = Number(match[1]);
-			const end = Number(match[2] ?? match[1]);
-			if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 1 || end < start)
-				throw Error(`Invalid line range: ${range}`);
-			return [start, end];
-		});
-	}
+	if (typeof passedParameters.lines !== "undefined")
+		referenceParameters.lines = parseReferenceLines(String(passedParameters.lines));
 	return referenceParameters;
+}
+
+export function parseReferenceLines(value: string): Array<ReferenceLine> {
+	const selection = value.replace(/\s+/g, "");
+	if (!selection)
+		throw Error(`Invalid line range: ${value}`);
+	return selection.split(/(,)/).filter(Boolean).map<ReferenceLine>(range => {
+		if (range === ",")
+			return "...";
+		const match = /^(\d+)(?:-(\d+))?$/.exec(range);
+		if (!match)
+			throw Error(`Invalid line range: ${range}`);
+		const start = Number(match[1]);
+		const end = Number(match[2] ?? match[1]);
+		if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 1 || end < start)
+			throw Error(`Invalid line range: ${range}`);
+		return [start, end];
+	});
 }
 
 export async function parseExternalReference(reference: Reference): Promise<Partial<ExternalReferenceInfo>> {

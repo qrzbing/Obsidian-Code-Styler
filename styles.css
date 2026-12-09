@@ -1458,6 +1458,22 @@ div.block-language-include pre.code-styler-pre button.copy-code-button:hover {
   font-family: var(--font-interface);
   font-size: var(--font-ui-smaller);
 }
+.code-styler-embed {
+  position: relative;
+  display: block;
+  min-width: 0;
+}
+.code-styler-embed > .code-styler-pre-parent {
+  width: 100%;
+}
+.code-styler-embed .code-styler-embed-refresh,
+.code-styler-embed .code-styler-header-container > .code-styler-embed-refresh {
+  position: static;
+  flex-shrink: 0;
+  margin-right: var(--header-button-spacing, 8px);
+  opacity: 1;
+  visibility: visible;
+}
 
 /* src/styles.css */
 /*! Complicated */

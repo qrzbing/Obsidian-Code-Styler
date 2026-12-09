@@ -9,6 +9,7 @@ import { CodeblockParameters, parseCodeblockParameters, testOpeningLine, trimPar
 import { InlineCodeParameters, parseInlineCode } from "./Parsing/InlineCodeParsing";
 import { createHeader, createInlineOpener, getLanguageIcon, getLineClass, isHeaderHidden } from "./CodeblockDecorating";
 import CodeStylerPlugin from "./main";
+import { readingDocumentFold } from "./ReadingView";
 import { addReferenceSyntaxHighlight } from "./SyntaxHighlighting";
 
 interface SettingsState {
@@ -51,8 +52,8 @@ export function createCodeblockCodeMirrorExtensions(settings: CodeStylerSettings
 	const ignoreListener = EditorView.updateListener.of((update: ViewUpdate) => { //TODO (@mayurankv) Can I make this startState only? Does it need to be?
 		const livePreviewExtensions = livePreviewCompartment.get(update.state);
 		const toIgnore = isSourceMode(update.state);
-		const fileIgnore = isFileIgnored(update.state) && !(Array.isArray(livePreviewExtensions) && livePreviewExtensions.length === 0);
-		const fileUnignore = !toIgnore && !isFileIgnored(update.state) && (Array.isArray(livePreviewExtensions) && livePreviewExtensions.length === 0);
+		const fileIgnore = isFileIgnored(update.state,plugin) && !(Array.isArray(livePreviewExtensions) && livePreviewExtensions.length === 0);
+		const fileUnignore = !toIgnore && !isFileIgnored(update.state,plugin) && (Array.isArray(livePreviewExtensions) && livePreviewExtensions.length === 0);
 		if (isSourceMode(update.startState) !== toIgnore || fileIgnore || fileUnignore) {
 			update.view.dispatch({effects: livePreviewCompartment.reconfigure((toIgnore||fileIgnore)?[]:[headerDecorations,lineDecorations,foldDecorations,hiddenDecorations])});
 			if (!toIgnore && !fileIgnore)
@@ -61,8 +62,8 @@ export function createCodeblockCodeMirrorExtensions(settings: CodeStylerSettings
 	});
 	const ignoreFileListener = EditorView.updateListener.of((update: ViewUpdate) => {
 		const ignoreExtensions = ignoreCompartment.get(update.state);
-		const fileIgnore = isFileIgnored(update.state) && !(Array.isArray(ignoreExtensions) && ignoreExtensions.length === 0);
-		const fileUnignore = !isFileIgnored(update.state) && (Array.isArray(ignoreExtensions) && ignoreExtensions.length === 0);
+		const fileIgnore = isFileIgnored(update.state,plugin) && !(Array.isArray(ignoreExtensions) && ignoreExtensions.length === 0);
+		const fileUnignore = !isFileIgnored(update.state,plugin) && (Array.isArray(ignoreExtensions) && ignoreExtensions.length === 0);
 		if (fileIgnore || fileUnignore)
 			update.view.dispatch({effects: ignoreCompartment.reconfigure(fileIgnore?[]:inlineDecorations)});
 	});
@@ -564,6 +565,7 @@ function modeHighlight({start,text,language}: {start: number, text: string, lang
 }
 
 export function editingDocumentFold(view: EditorView, toFold?: boolean) {
+	view.dom.querySelectorAll<HTMLElement>(".code-styler-embed").forEach(root => readingDocumentFold(root,toFold));
 	view.dispatch({effects: foldAll.of((typeof toFold !== "undefined")?{toFold: toFold}:{})});
 	view.requestMeasure();
 }
@@ -595,10 +597,10 @@ function rangeInteraction(from: number, to: number, range: SelectionRange): bool
 	return (from <= range.head && range.head <= to) || (from <= range.anchor && range.anchor <= to);
 }
 
-function isFileIgnored(state: EditorState): boolean {
+function isFileIgnored(state: EditorState, plugin: CodeStylerPlugin): boolean {
 	const filePath = state.field(editorInfoField)?.file?.path;
 	if (typeof filePath !== "undefined")
-		return this.app.metadataCache.getCache(filePath)?.frontmatter?.["code-styler-ignore"]?.toString() === "true";
+		return plugin.app.metadataCache.getCache(filePath)?.frontmatter?.["code-styler-ignore"]?.toString() === "true";
 	return false;
 }
 function isSourceMode(state: EditorState): boolean {

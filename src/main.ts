@@ -7,6 +7,7 @@ import { createCodeblockCodeMirrorExtensions, editingDocumentFold } from "./Edit
 import { destroyReadingModeElements, readingDocumentFold, executeCodeMutationObserver, readingViewCodeblockDecoratingPostProcessor, readingViewInlineDecoratingPostProcessor } from "./ReadingView";
 import { cleanExternalReferencedFiles, referenceCodeblockProcessor, updateExternalReferencedFiles } from "./Referencing";
 import { addModes, removeModes } from "./SyntaxHighlighting";
+import { registerCodeEmbeds } from "./CodeEmbeds";
 
 export default class CodeStylerPlugin extends Plugin {
 	settings: CodeStylerSettings;
@@ -38,6 +39,7 @@ export default class CodeStylerPlugin extends Plugin {
 		this.executeCodeMutationObserver = executeCodeMutationObserver; // Add execute code mutation observer
 
 		addModes();
+		registerCodeEmbeds(this);
 		this.registerMarkdownCodeBlockProcessor(REFERENCE_CODEBLOCK, async (source, el, ctx) => { await referenceCodeblockProcessor(source, el, ctx, this);});
 
 		this.registerMarkdownPostProcessor(async (el,ctx) => {await readingViewCodeblockDecoratingPostProcessor(el,ctx,this);}); // Add codeblock decorating markdownPostProcessor

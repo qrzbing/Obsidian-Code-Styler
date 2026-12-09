@@ -320,6 +320,26 @@ Line numbers and highlights use the original source-file line numbers. Copying i
 
 By default, a local reference's header displays the filename and links to the original file inside the vault. Obsidian opens it with the registered file viewer, including VSCode Editor for its configured extensions. Explicit `title:` and `ref:` links keep their destinations, and remote references still link to the original website. Clicking a title link does not toggle folding. Long titles are shortened with an ellipsis to leave room for the buttons; hovering over the title shows its full text.
 
+### Code file embeds
+
+Local source and plain-text files can also be embedded in reading mode and Live Preview:
+
+```md
+![[src/main.py]]
+![[src/main.py|Configuration reader]]
+![[src/main.py|@,10-30,,40-60, #12,45 title:"Configuration reader" unwrap:true ln:true fold]]
+```
+
+Keep the original vault link before the first `|`. Paths use Obsidian's normal link resolution, so links, backlinks and native file-renaming behavior remain available. Markdown notes, images, PDF and other native attachments retain their existing embeds. Unknown file types and targets with native heading/block subpaths are left to Obsidian. Remote imports continue to use `reference` blocks.
+
+After `|`, `@` selects source lines using the same rules as reference `lines`, including one `...` row per comma. `#` highlights source line numbers. Omit `@` to show the whole file. Expressions containing whitespace need quotes, for example `@" ,1-6 , , 10-20,50 " #"2, 12"`. Empty or malformed selectors show an error.
+
+A plain alias becomes the title. If the first token starts with `@`, `#`, or a recognized codeblock parameter, the alias is treated as parameters instead. Use `title:"fold"` or `title:"#12"` for literal titles that look like parameters. Existing `title`, `ref`, `ln`, `unwrap`, `fold` and highlight parameters are supported. Use Markdown links such as `ref:[Guide](notes/guide.md)` for an explicit title destination; nesting `[[...]]` inside a wikilink embed is not supported by Obsidian.
+
+Local file changes refresh affected mounted embeds after a short delay; repeated saves are combined, and hidden views refresh when shown again. For source files larger than **256 KiB (262,144 bytes)**, changes mark the displayed code as out of date and show a refresh button in its header. Click that button to load the latest source; repeated saves do not automatically reread or highlight these large files. Files at or below the limit refresh automatically, and the initial display always loads the full source for highlighting. Deleting a source displays an error; after recreation, the same size-based refresh policy applies. Copying preserves the displayed code, whitespace and ellipsis rows without line numbers. Live Preview's edit button exposes the original embed syntax.
+
+Syntax highlighting still processes the complete source file before selecting rows. Large files can therefore take longer to refresh even when only a few lines are displayed.
+
 ### External References
 
 External references can be set to specific versions by finding the version of that file on github or gitlab and using that specific link. You can thus set a link to a specific commit version of a file. Information about the repository, the version, and the time at which it was updated are shown in the codeblock header (and can be turned on/off via settings).

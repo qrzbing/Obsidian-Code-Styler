@@ -103,7 +103,32 @@ async function parseCodeblock(codeblockLines: Array<string>, plugin: CodeStylerP
 	return await (typeof sourcePath !== "undefined"?pluginAdjustParameters(codeblockParameters,plugin,plugins,codeblockLines,sourcePath):pluginAdjustParameters(codeblockParameters,plugin,plugins,codeblockLines));
 }
 export function parseCodeblockParameters(parameterLine: string, theme: CodeStylerTheme): CodeblockParameters {
-	const codeblockParameters: CodeblockParameters = {
+	const codeblockParameters = createCodeblockParameters();
+
+	if (parameterLine.startsWith("```"))
+		parameterLine = parameterLine.replace(/^```+(?=[^`]|$)/,"");
+	else if (parameterLine.startsWith("~~~"))
+		parameterLine = parameterLine.replace(/^~~~+(?=[^~]|$)/,"");
+	else
+		return codeblockParameters;
+
+	const rmdMatch = /^\{(.+)\} *$/.exec(parameterLine);
+	if (rmdMatch)
+		parameterLine = rmdMatch[1];
+
+	const languageBreak = parameterLine.indexOf(" ");
+	codeblockParameters.language = parameterLine.slice(0,(languageBreak !== -1)?languageBreak:parameterLine.length).toLowerCase();
+	if (languageBreak === -1)
+		return codeblockParameters;
+	parameterLine = parameterLine.slice(languageBreak+1);
+	if (rmdMatch)
+		parameterLine = "title:" + parameterLine;
+
+	return applyCodeblockParameters(parameterLine,codeblockParameters,theme);
+}
+
+export function createCodeblockParameters(): CodeblockParameters {
+	return {
 		language: "",
 		title: "",
 		reference: "",
@@ -131,33 +156,51 @@ export function parseCodeblockParameters(parameterLine: string, theme: CodeStyle
 		},
 		ignore: false,
 	};
-
-	if (parameterLine.startsWith("```"))
-		parameterLine = parameterLine.replace(/^```+(?=[^`]|$)/,"");
-	else if (parameterLine.startsWith("~~~"))
-		parameterLine = parameterLine.replace(/^~~~+(?=[^~]|$)/,"");
-	else
-		return codeblockParameters;
-
-	const rmdMatch = /^\{(.+)\} *$/.exec(parameterLine);
-	if (rmdMatch)
-		parameterLine = rmdMatch[1];
-
-	const languageBreak = parameterLine.indexOf(" ");
-	codeblockParameters.language = parameterLine.slice(0,(languageBreak !== -1)?languageBreak:parameterLine.length).toLowerCase();
-	if (languageBreak === -1)
-		return codeblockParameters;
-	parameterLine = parameterLine.slice(languageBreak+1);
-	if (rmdMatch)
-		parameterLine = "title:" + parameterLine;
-
-	const parameterStrings = parameterLine.match(/(?:(?:ref|reference|title):(?:\[\[.*?\]\]|\[.*?\]\(.+\))|[^\s"']+|"[^"]*"|'[^']*')+/g);
-	if (!parameterStrings)
-		return codeblockParameters;
-
-	parameterStrings.forEach((parameterString) => parseCodeblockParameterString(parameterString.replace(/(?:^,|,$)/g, ""),codeblockParameters,theme));
-	return codeblockParameters;
 }
+
+export function splitCodeblockParameters(value: string): string[] {
+	const tokens: string[] = [];
+	let index = 0;
+	while (index < value.length) {
+		if (/\s/.test(value[index])) { index++; continue; }
+		const start = index;
+		const link = /^(?:ref|reference|title)[:=](\[\[|\[)/.exec(value.slice(index));
+		if (link) {
+			let end = -1;
+			if (link[1] === "[[") {
+				const close = value.indexOf("]]",index + link[0].length);
+				if (close >= 0) end = close + 2;
+			} else {
+				const open = value.indexOf("](",index + link[0].length);
+				if (open >= 0) {
+					let depth = 1, cursor = open + 2;
+					for (; cursor < value.length && depth; cursor++) {
+						if (value[cursor] === "\\") cursor++;
+						else if (value[cursor] === "(") depth++;
+						else if (value[cursor] === ")") depth--;
+					}
+					if (!depth) end = cursor;
+				}
+			}
+			if (end >= 0) { tokens.push(value.slice(start,end)); index = end; continue; }
+		}
+		let quote = "";
+		for (; index < value.length; index++) {
+			const character = value[index];
+			if (quote) { if (character === quote) quote = ""; }
+			else if (character === "\"" || character === "'") quote = character;
+			else if (/\s/.test(character)) break;
+		}
+		tokens.push(value.slice(start,index));
+	}
+	return tokens;
+}
+
+export function applyCodeblockParameters(value: string, parameters: CodeblockParameters, theme: CodeStylerTheme): CodeblockParameters {
+	splitCodeblockParameters(value).forEach(token => parseCodeblockParameterString(token.replace(/(?:^,|,$)/g, ""),parameters,theme));
+	return parameters;
+}
+
 async function pluginAdjustParameters(codeblockParameters: CodeblockParameters, plugin: CodeStylerPlugin, plugins: Record<string,ExternalPlugin>, codeblockLines: Array<string>, sourcePath?: string): Promise<CodeblockParameters> {
 	if (codeblockParameters.language === "reference") {
 		if (typeof sourcePath === "undefined")

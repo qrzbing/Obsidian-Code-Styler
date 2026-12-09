@@ -1,13 +1,13 @@
 import { LANGUAGE_NAMES, CodeStylerThemeSettings, FOLD_PLACEHOLDER, GIT_ICONS, STAMP_ICON, SITE_ICONS, UPDATE_ICON } from "./Settings";
 import { CodeblockParameters, Highlights } from "./Parsing/CodeblockParsing";
 import { InlineCodeParameters } from "./Parsing/InlineCodeParsing";
-import { MarkdownRenderer, MarkdownView } from "obsidian";
+import { Component, MarkdownRenderer, MarkdownView } from "obsidian";
 import CodeStylerPlugin from "./main";
 import { updateExternalReference } from "./Referencing";
 import { Reference } from "./Parsing/ReferenceParsing";
 import { rerender } from "./EditingView";
 
-export function createHeader(codeblockParameters: CodeblockParameters, themeSettings: CodeStylerThemeSettings, sourcePath: string, plugin: CodeStylerPlugin): HTMLElement {
+export function createHeader(codeblockParameters: CodeblockParameters, themeSettings: CodeStylerThemeSettings, sourcePath: string, plugin: CodeStylerPlugin, owner: Component = plugin): HTMLElement {
 	const headerContainer = createDiv();
 	const iconURL = codeblockParameters.language?getLanguageIcon(codeblockParameters.language,plugin.languageIcons):undefined;
 	if (!isHeaderHidden(codeblockParameters,themeSettings,iconURL)) {
@@ -18,7 +18,7 @@ export function createHeader(codeblockParameters: CodeblockParameters, themeSett
 			if (isLanguageTagShown(codeblockParameters,themeSettings))
 				headerContainer.appendChild(createDiv({cls: "code-styler-header-language-tag", text: getLanguageTag(codeblockParameters.language)}));
 		}
-		headerContainer.appendChild(createTitleContainer(codeblockParameters, themeSettings, sourcePath, plugin));
+		headerContainer.appendChild(createTitleContainer(codeblockParameters, themeSettings, sourcePath, plugin, owner));
 		if (codeblockParameters?.externalReference)
 			headerContainer.appendChild(createExternalReferenceContainer(codeblockParameters, sourcePath, plugin));
 		// eslint-disable-next-line no-constant-condition -- Execute Code headers are intentionally disabled pending compatibility fixes.
@@ -28,16 +28,16 @@ export function createHeader(codeblockParameters: CodeblockParameters, themeSett
 		headerContainer.classList.add("code-styler-header-container-hidden");
 	return headerContainer;
 }
-function createTitleContainer(codeblockParameters: CodeblockParameters, themeSettings: CodeStylerThemeSettings, sourcePath: string, plugin: CodeStylerPlugin): HTMLElement {
+function createTitleContainer(codeblockParameters: CodeblockParameters, themeSettings: CodeStylerThemeSettings, sourcePath: string, plugin: CodeStylerPlugin, owner: Component): HTMLElement {
 	const titleContainer = createDiv({cls: "code-styler-header-text"});
 	const title = codeblockParameters.title || (codeblockParameters.fold.enabled?(codeblockParameters.fold.placeholder || themeSettings.header.foldPlaceholder || FOLD_PLACEHOLDER):"");
 	titleContainer.title = title;
 	if (codeblockParameters.reference === "")
 		titleContainer.innerText = title;
 	else if (/^(?:https?|file|zotero):\/\//.test(codeblockParameters.reference))
-		MarkdownRenderer.render(plugin.app,`[${title}](${codeblockParameters.reference})`,titleContainer,sourcePath,plugin);
+		MarkdownRenderer.render(plugin.app,`[${title}](${codeblockParameters.reference})`,titleContainer,sourcePath,owner);
 	else
-		MarkdownRenderer.render(plugin.app,`[[${codeblockParameters.reference}|${title}]]`,titleContainer,sourcePath,plugin); //TODO (@mayurankv) Add links to metadata cache properly
+		MarkdownRenderer.render(plugin.app,`[[${codeblockParameters.reference}|${title}]]`,titleContainer,sourcePath,owner); //TODO (@mayurankv) Add links to metadata cache properly
 	return titleContainer;
 }
 function createExternalReferenceContainer(codeblockParameters: CodeblockParameters, sourcePath: string, plugin: CodeStylerPlugin): HTMLElement {
