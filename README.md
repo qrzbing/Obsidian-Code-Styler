@@ -85,7 +85,7 @@ The plugin can also parse rmarkdown style codeblock parameters so ` ```{r title,
 
 ### Line Numbers
 
-Line numbers can be enabled/disabled within a specific theme in the settings of that theme. In addition to this, whether line numbering is applied can be additionally specified in a codeblock itself using the `ln` parameter.
+Line numbers are off by default for ordinary codeblocks and code file embeds (`![[...]]`). They are on by default for `reference` blocks, with or without `lines`. Theme settings can enable line numbers for ordinary codeblocks and code file embeds; saved theme settings are preserved. The `ln` parameter overrides these defaults for an individual block.
 
 Setting `ln:true` will always show line numbering, `ln:false` will never show line numbering, and `ln:NUMBER` (e.g.`ln:27`) will always show line numbering starting at the specified number (so an offset of this number minus one).
 

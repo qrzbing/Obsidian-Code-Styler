@@ -33,6 +33,24 @@ afterEach(() => {
 	vi.unstubAllGlobals();
 });
 
+describe("line-number defaults", () => {
+	it("leaves ordinary codeblocks unnumbered in the default theme", () => {
+		expect(DEFAULT_SETTINGS.currentTheme.settings.codeblock.lineNumbers).toBe(false);
+		expect(parseCodeblockParameters("```python",DEFAULT_SETTINGS.currentTheme).lineNumbers).toEqual({offset:0,alwaysEnabled:false,alwaysDisabled:false});
+		expect(parseCodeblockParameters("```python ln:true",DEFAULT_SETTINGS.currentTheme).lineNumbers.alwaysEnabled).toBe(true);
+	});
+	it.each([
+		[[], "", true],
+		[['lines: "2-3"'], "", true],
+		[[], " ln:false", false],
+		[['lines: "2-3"'], " ln:false", false],
+	])("numbers reference blocks unless explicitly disabled: %j%s", async (lines, option, enabled) => {
+		const block = referenceBlock(lines,"```reference" + option);
+		const {codeblocksParameters:[parameters]} = await parseCodeblockSource([...block.slice(0,-1),"```"],makePlugin(),"note.md");
+		expect(parameters.lineNumbers).toEqual({offset:0,alwaysEnabled:enabled,alwaysDisabled:!enabled});
+	});
+});
+
 describe("reference title links", () => {
 	it.each(["@/code/example.py", "./code/example.py", "code/example.py"])("links to the source already read for %s", async filePath => {
 		const plugin = makePlugin();

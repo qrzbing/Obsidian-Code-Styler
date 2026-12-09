@@ -1937,7 +1937,7 @@ var import_obsidian12 = require("obsidian");
 // src/Settings.ts
 var THEME_DEFAULT_SETTINGS = {
   codeblock: {
-    lineNumbers: true,
+    lineNumbers: false,
     unwrapLines: true,
     wrapLinesActive: false,
     curvature: 4
@@ -19002,6 +19002,7 @@ function parseCodeblockParameters(parameterLine, theme) {
     parameterLine = rmdMatch[1];
   const languageBreak = parameterLine.indexOf(" ");
   codeblockParameters.language = parameterLine.slice(0, languageBreak !== -1 ? languageBreak : parameterLine.length).toLowerCase();
+  codeblockParameters.lineNumbers.alwaysEnabled = codeblockParameters.language === "reference";
   if (languageBreak === -1)
     return codeblockParameters;
   parameterLine = parameterLine.slice(languageBreak + 1);
@@ -19107,7 +19108,6 @@ function adjustReference(codeblockParameters, reference) {
   if (reference.lines) {
     codeblockParameters.referenceLines = reference.lines;
     codeblockParameters.lineNumbers.offset = 0;
-    codeblockParameters.lineNumbers.alwaysEnabled = !codeblockParameters.lineNumbers.alwaysDisabled;
   }
   if (codeblockParameters.title === "")
     codeblockParameters.title = (_c = (_b = (_a2 = reference.external) == null ? void 0 : _a2.info) == null ? void 0 : _b.title) != null ? _c : (0, import_path.basename)(reference.path);

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { codeEmbedLanguage, codeEmbedTarget, parseCodeEmbedOptions } from "../src/Parsing/CodeEmbedParsing";
+import { adjustReference } from "../src/Parsing/CodeblockParsing";
 import { DEFAULT_SETTINGS } from "../src/Settings";
 
 vi.mock("../src/ReadingView", () => ({remakeCodeblocks:vi.fn()}));
@@ -8,6 +9,14 @@ const theme = DEFAULT_SETTINGS.currentTheme;
 afterEach(() => vi.unstubAllGlobals());
 
 describe("code embed syntax", () => {
+	it.each(["", "Configuration reader", "@2-3"])("keeps default line numbers off after rendering options: %s", alias => {
+		const {parameters,lines} = parseCodeEmbedOptions(alias,"python",theme);
+		expect(adjustReference(parameters,{path:"src/main.py",language:"python",code:"",lines}).lineNumbers).toEqual({offset:0,alwaysEnabled:false,alwaysDisabled:false});
+	});
+	it.each([true,false])("respects explicit ln:%s on selected embeds", enabled => {
+		const {parameters,lines} = parseCodeEmbedOptions(`@2-3 ln:${enabled}`,"python",theme);
+		expect(adjustReference(parameters,{path:"src/main.py",language:"python",code:"",lines}).lineNumbers).toEqual({offset:0,alwaysEnabled:enabled,alwaysDisabled:!enabled});
+	});
 	it("keeps the native path and extra pipes in options", () => {
 		expect(codeEmbedTarget('src/main@v2.py|@1-3 #2 hl:/a|b/')).toEqual({path:"src/main@v2.py",alias:"@1-3 #2 hl:/a|b/"});
 	});

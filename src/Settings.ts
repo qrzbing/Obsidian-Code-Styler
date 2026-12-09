@@ -146,7 +146,7 @@ export interface Language {
 // Theme Defaults
 const THEME_DEFAULT_SETTINGS: CodeStylerThemeSettings = {
 	codeblock: {
-		lineNumbers: true,
+		lineNumbers: false,
 		unwrapLines: true,
 		wrapLinesActive: false,
 		curvature: 4,

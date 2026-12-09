@@ -118,6 +118,7 @@ export function parseCodeblockParameters(parameterLine: string, theme: CodeStyle
 
 	const languageBreak = parameterLine.indexOf(" ");
 	codeblockParameters.language = parameterLine.slice(0,(languageBreak !== -1)?languageBreak:parameterLine.length).toLowerCase();
+	codeblockParameters.lineNumbers.alwaysEnabled = codeblockParameters.language === "reference";
 	if (languageBreak === -1)
 		return codeblockParameters;
 	parameterLine = parameterLine.slice(languageBreak+1);
@@ -219,7 +220,6 @@ export function adjustReference(codeblockParameters: CodeblockParameters, refere
 	if (reference.lines) {
 		codeblockParameters.referenceLines = reference.lines;
 		codeblockParameters.lineNumbers.offset = 0;
-		codeblockParameters.lineNumbers.alwaysEnabled = !codeblockParameters.lineNumbers.alwaysDisabled;
 	}
 	if (codeblockParameters.title === "")
 		codeblockParameters.title = reference.external?.info?.title ?? basename(reference.path);

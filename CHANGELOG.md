@@ -20,6 +20,17 @@ See this project's [releases](/../../../releases).
 
 ## [Unreleased]
 
+## [1.1.12] - 2026-12-09
+
+### Changed
+
+- Disable line numbers by default for ordinary codeblocks and local code file embeds, including embeds with line selections.
+- Enable line numbers by default for `reference` blocks with or without `lines`, while preserving explicit `ln:true` and `ln:false` parameters.
+
+### Notes
+
+- Existing theme settings are preserved. Turn off line numbers in the theme settings if they were previously enabled.
+
 ## [1.1.11] - 2026-12-09
 
 ### Added
