@@ -20,6 +20,8 @@ See this project's [releases](/../../../releases).
 
 ## [Unreleased]
 
+## [1.1.11] - 2026-12-09
+
 ### Added
 
 - Embed local source and plain-text files with `![[file|@selection #highlights title:... unwrap:...]]` in reading mode and Live Preview, sharing reference rendering and source line numbers.
