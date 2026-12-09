@@ -364,13 +364,17 @@ export function createCodeblockCodeMirrorExtensions(settings: CodeStylerSettings
 			const startDelimiter = testOpeningLine(foldStart.text.toString());
 			const codeblockParameters = iter.value.spec.widget.codeblockParameters;
 			const showLineNumbers = (settings.currentTheme.settings.codeblock.lineNumbers && !codeblockParameters.lineNumbers.alwaysDisabled) || codeblockParameters.lineNumbers.alwaysEnabled;
+			const wrapping = codeblockParameters.lineUnwrap.alwaysEnabled?"pre":codeblockParameters.lineUnwrap.alwaysDisabled?"pre-wrap":"";
+			const extraClasses = (["^$"].concat(SPECIAL_LANGUAGES).some(regExp => new RegExp(regExp).test(codeblockParameters.language))?"":` language-${codeblockParameters.language}`) + (wrapping?" code-styler-wrapping":"");
 			let foldEnd: Line | null = null;
 			let maxLineNum: number = 0;
 			codeblockFoldCallback(iter.from,state,(foldStart,foldEnd)=>{
 				maxLineNum = foldEnd.to-foldStart.from-1+codeblockParameters.lineNumbers.offset;
 			});
 			const lineNumberMargin = (maxLineNum.toString().length > 2)?maxLineNum.toString().length * state.field(charWidthState):undefined;
-			builder.add(foldStart.from,foldStart.from,Decoration.line({attributes: {style: `--line-number-gutter-width: ${lineNumberMargin?lineNumberMargin+"px":"calc(var(--line-number-gutter-min-width) - 12px)"};`, class: "code-styler-line"+(["^$"].concat(SPECIAL_LANGUAGES).some(regExp => new RegExp(regExp).test(codeblockParameters.language))?"":` language-${codeblockParameters.language}`)}}));
+			const lineStyle = `--line-number-gutter-width: ${lineNumberMargin?lineNumberMargin+"px":"calc(var(--line-number-gutter-min-width) - 12px)"};` + (wrapping?` --code-styler-line-wrapping: ${wrapping};`:"");
+			const fenceDecoration = Decoration.line({attributes: {style: lineStyle, class: "code-styler-line"+extraClasses}});
+			builder.add(foldStart.from,foldStart.from,fenceDecoration);
 			if (showLineNumbers)
 				builder.add(foldStart.from,foldStart.from,Decoration.widget({widget: new LineNumberWidget(0,codeblockParameters,maxLineNum,true)}));
 			for (let i = foldStart.number+1; i <= state.doc.lines; i++) {
@@ -382,7 +386,7 @@ export function createCodeblockCodeMirrorExtensions(settings: CodeStylerSettings
 					foldEnd = line;
 					break;
 				}
-				builder.add(line.from,line.from,Decoration.line({attributes: {style: `--line-number-gutter-width: ${lineNumberMargin?lineNumberMargin+"px":"calc(var(--line-number-gutter-min-width) - 12px)"};`, class: ((SPECIAL_LANGUAGES.some(regExp => new RegExp(regExp).test((iter.value as Decoration).spec.widget.codeblockParameters.language)))?"code-styler-line":getLineClass(codeblockParameters,i-foldStart.number,line.text).join(" "))+(["^$"].concat(SPECIAL_LANGUAGES).some(regExp => new RegExp(regExp).test(codeblockParameters.language))?"":` language-${codeblockParameters.language}`)}}));
+				builder.add(line.from,line.from,Decoration.line({attributes: {style: lineStyle, class: getLineClass(codeblockParameters,i-foldStart.number,line.text).join(" ")+extraClasses}}));
 				if (showLineNumbers)
 					builder.add(line.from,line.from,Decoration.widget({widget: new LineNumberWidget(i - foldStart.number, codeblockParameters, maxLineNum)}));
 				if (codeblockParameters.language === "markdown")
@@ -390,7 +394,7 @@ export function createCodeblockCodeMirrorExtensions(settings: CodeStylerSettings
 				convertCommentLinks(state, line, sourcePath, builder, sourceMode);
 			}
 			if (foldEnd !== null) {
-				builder.add(foldEnd.from,foldEnd.from,Decoration.line({attributes: {style: `--line-number-gutter-width: ${lineNumberMargin?lineNumberMargin+"px":"calc(var(--line-number-gutter-min-width) - 12px)"};`, class: "code-styler-line"+(["^$"].concat(SPECIAL_LANGUAGES).some(regExp => new RegExp(regExp).test(codeblockParameters.language))?"":` language-${codeblockParameters.language}`)}}));
+				builder.add(foldEnd.from,foldEnd.from,fenceDecoration);
 				if (showLineNumbers)
 					builder.add(foldEnd.from,foldEnd.from,Decoration.widget({widget: new LineNumberWidget(0,codeblockParameters,maxLineNum,true)}));
 			}

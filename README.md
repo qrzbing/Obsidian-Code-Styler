@@ -188,6 +188,8 @@ Whether lines wrap or note can be set in the settings. There is an advanced opti
 
 These settings can also be set on a per codeblock basis using the `unwrap` parameter which overrides the settings. Setting `unwrap:true` will unwrap lines in the codeblock, setting `unwrap:false` will wrap lines in the codeblock, and setting `unwrap:inactive` will unwrap lines in the codeblock but will wrap them when the mouse is held down on the codeblock. The parameter `wrap` is just an alias for `unwrap:false` and `unwrap` is just an alias for `unwrap:true`.
 
+In Live Preview, explicit `unwrap` and `wrap` parameters also control editable fenced codeblocks. Without a parameter, fences keep the editor's existing wrapping behavior; the global wrapping settings apply to rendered previews. While editing a fence, `unwrap:inactive` behaves like `unwrap:true` so selecting text does not reflow the block. Unwrapped fences use the editor's horizontal scrolling. Source mode is unchanged.
+
 Example:
 
 ` ```python unwrap:true` or ` ```python unwrap`

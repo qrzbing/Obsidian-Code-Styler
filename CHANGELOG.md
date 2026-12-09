@@ -20,6 +20,18 @@ See this project's [releases](/../../../releases).
 
 ## [Unreleased]
 
+## [1.1.13] - 2026-12-09
+
+### Fixed
+
+- Apply explicit `unwrap`, `unwrap:true`, `unwrap:false`, and `wrap` parameters to editable fenced codeblocks in Live Preview, including highlighted lines and blocks with line numbers.
+- Keep long unwrapped lines reachable through the editor's horizontal scrolling while preserving the cursor-buffer workaround that prevents extra visual lines.
+
+### Notes
+
+- Fences without an explicit wrapping parameter and Source mode retain their existing behavior; global wrapping settings continue to apply to rendered previews.
+- In editable fences, `unwrap:inactive` behaves like `unwrap:true` to keep text selection stable. Rendered previews retain the existing hold-to-wrap behavior.
+
 ## [1.1.12] - 2026-12-09
 
 ### Changed
@@ -389,7 +401,8 @@ See this project's [releases](/../../../releases).
 - Updated [README](README.md).
 - Removed `none` language from supported languages since it is used by obsidian for codeblocks without a language
 
-[Unreleased]: /../../compare/1.1.9...HEAD
+[Unreleased]: /../../compare/1.1.13...HEAD
+[1.1.13]: /../../compare/1.1.12...1.1.13
 [1.1.9]: /../../compare/1.1.8...1.1.9
 [1.1.8]: /../../compare/1.1.7...1.1.8
 [1.1.7]: /../../compare/1.1.6...1.1.7

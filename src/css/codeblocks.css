@@ -427,11 +427,17 @@ pre.code-styler-pre .code-styler-line-text {
 	padding-left: var(--line-number-gutter-padding);
 	grid-column: 2;
 }
-.HyperMD-codeblock:has(> .cm-widgetBuffer) { /*? Prevent Line Wraps */
+.HyperMD-codeblock:has(> .cm-widgetBuffer) { /* Keep cursor buffers from adding visual lines. */
 	white-space: nowrap;
 }
-.HyperMD-codeblock:has(> .cm-widgetBuffer) > .cm-hmd-codeblock { /*? Prevent Line Wraps */
-	white-space: break-spaces;
+.HyperMD-codeblock:has(> .cm-widgetBuffer) > .cm-hmd-codeblock {
+	white-space: var(--code-styler-line-wrapping, break-spaces);
+}
+.code-styler .markdown-source-view .HyperMD-codeblock.code-styler-wrapping {
+	overflow: visible;
+}
+.code-styler .markdown-source-view .HyperMD-codeblock.code-styler-wrapping:not(:has(> .cm-widgetBuffer)) {
+	white-space: var(--code-styler-line-wrapping) !important;
 }
 
 /** Scroll Bar */
