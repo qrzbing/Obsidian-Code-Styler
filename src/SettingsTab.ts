@@ -331,7 +331,7 @@ export class SettingsTab extends PluginSettingTab {
 			});
 		new Setting(containerEl)
 			.setName("Unwrap codeblock lines")
-			.setDesc("Choose whether to unwrap lines in reading mode")
+			.setDesc("Unwrap codeblock previews in reading mode and Live Preview. Code wraps while editing.")
 			.addToggle(toggle => toggle
 				.setValue(this.plugin.settings.currentTheme.settings.codeblock.unwrapLines)
 				.onChange((value) => {
@@ -348,7 +348,7 @@ export class SettingsTab extends PluginSettingTab {
 			return;
 		new Setting(this.wrapLinesContainer)
 			.setName("Wrap Lines on Click")
-			.setDesc("If enabled, in reading mode, holding click on a codeblock will wrap the lines for better visibility.")
+			.setDesc("If enabled, holding click on a codeblock preview will wrap its lines for better visibility.")
 			.addToggle(toggle => toggle
 				.setValue(this.plugin.settings.currentTheme.settings.codeblock.wrapLinesActive)
 				.setDisabled(!this.plugin.settings.currentTheme.settings.codeblock.unwrapLines)

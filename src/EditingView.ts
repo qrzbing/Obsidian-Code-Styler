@@ -1,16 +1,17 @@
-import { MarkdownRenderer, editorEditorField, editorInfoField, editorLivePreviewField } from "obsidian";
+import { Component, MarkdownRenderer, editorEditorField, editorInfoField, editorLivePreviewField, setIcon } from "obsidian";
 import { EditorView, ViewUpdate, Decoration, DecorationSet, WidgetType, ViewPlugin, PluginValue } from "@codemirror/view";
 import { Extension, EditorState, StateField, StateEffect, StateEffectType, Range, RangeSetBuilder, Transaction, Line, SelectionRange, Compartment } from "@codemirror/state";
 import { syntaxTree, tokenClassNodeProp } from "@codemirror/language";
 import { SyntaxNodeRef } from "@lezer/common";
 
 import { CodeStylerSettings, CodeStylerThemeSettings, SPECIAL_LANGUAGES } from "./Settings";
-import { CodeblockParameters, parseCodeblockParameters, testOpeningLine, trimParameterLine, isCodeblockIgnored, isLanguageIgnored } from "./Parsing/CodeblockParsing";
+import { CodeblockParameters, parseCodeblockParameters, isCodeblockIgnored, isLanguageIgnored } from "./Parsing/CodeblockParsing";
 import { InlineCodeParameters, parseInlineCode } from "./Parsing/InlineCodeParsing";
 import { createHeader, createInlineOpener, getLanguageIcon, getLineClass, isHeaderHidden } from "./CodeblockDecorating";
 import CodeStylerPlugin from "./main";
 import { readingDocumentFold } from "./ReadingView";
 import { addReferenceSyntaxHighlight } from "./SyntaxHighlighting";
+import { renderCodeblock } from "./ReferenceRendering";
 
 interface SettingsState {
 	excludedLanguages: string;
@@ -20,6 +21,7 @@ interface SettingsState {
 export function createCodeblockCodeMirrorExtensions(settings: CodeStylerSettings, plugin: CodeStylerPlugin) {
 	const livePreviewCompartment = new Compartment;
 	const ignoreCompartment = new Compartment;
+	const previewOwners = new WeakMap<HTMLElement,Component>();
 
 	const interaction = ViewPlugin.fromClass(
 		class CodeStylerViewPlugin implements PluginValue {
@@ -134,7 +136,13 @@ export function createCodeblockCodeMirrorExtensions(settings: CodeStylerSettings
 			return value;
 		},
 		provide(field: StateField<DecorationSet>): Extension {
-			return EditorView.decorations.from(field);
+			return EditorView.decorations.compute([field,headerDecorations],state => state.field(field).update({filter:(from,to) => {
+				let preview = false;
+				state.field(headerDecorations).between(from,to,(_,__,decoration) => {
+					if (decoration.spec.widget instanceof CodeblockPreviewWidget) preview = true;
+				});
+				return !preview;
+			}}));
 		},
 	});
 	const hiddenDecorations = StateField.define<DecorationSet>({
@@ -313,6 +321,57 @@ export function createCodeblockCodeMirrorExtensions(settings: CodeStylerSettings
 			return headerContainer;
 		}
 	}
+	class CodeblockPreviewWidget extends WidgetType {
+		constructor(readonly source: string, readonly codeblockParameters: CodeblockParameters, readonly sourcePath: string, readonly configuration: string, readonly folded: boolean) { super(); }
+		eq(other: CodeblockPreviewWidget): boolean {
+			return this.source === other.source && this.sourcePath === other.sourcePath && this.configuration === other.configuration;
+		}
+		toDOM(view: EditorView): HTMLElement {
+			const root = createDiv({cls: "code-styler-fence-preview cm-embed-block markdown-rendered interactive-child"});
+			const content = root.appendChild(createDiv());
+			const owner = plugin.addChild(new Component());
+			previewOwners.set(root,owner);
+			let live = true;
+			owner.register(() => { live = false; });
+			const parameters = structuredClone(this.codeblockParameters);
+			parameters.fold.enabled = this.folded;
+			const code = this.source.replace(/^([^\n]*?(?:`{3,}|~{3,}))[^\n]*/,(_,opening: string) => opening + parameters.language);
+			void renderCodeblock(async () => ({code}),content,parameters,this.sourcePath,plugin,owner,() => live)
+				.catch(error => { if (live) content.textContent = String(error); })
+				.then(() => {
+					if (!live) return;
+					root.querySelector("pre")?.setAttribute("defaultFold",String(this.codeblockParameters.fold.enabled));
+					view.requestMeasure();
+				});
+			owner.registerDomEvent(root,"transitionend",() => view.requestMeasure());
+			owner.registerDomEvent(root,"click",event => {
+				const target = event.target as HTMLElement;
+				if (!target.closest(".code-styler-header-container") || target.closest("a, button")) return;
+				const position = view.posAtDOM(root);
+				const folded = !isFolded(view.state,position);
+				codeblockFoldCallback(position,view.state,(start,end) => {
+					view.dispatch({effects:foldLines(folded,{from:start.from,to:end.to,value:{spec:{language:parameters.language}}})});
+				});
+				view.requestMeasure();
+			});
+			const actions = root.appendChild(createDiv({cls:"embed-actions"}));
+			const edit = actions.appendChild(document.createElement("button"));
+			edit.className = "clickable-icon embed-action edit-block-button";
+			edit.setAttribute("aria-label","Edit codeblock");
+			setIcon(edit,"pencil");
+			owner.registerDomEvent(edit,"click",() => {
+				const line = view.state.doc.lineAt(view.posAtDOM(root));
+				view.dispatch({selection:{anchor:Math.min(line.to + 1,view.state.doc.length)}});
+				view.focus();
+			});
+			return root;
+		}
+		destroy(root: HTMLElement): void {
+			const owner = previewOwners.get(root);
+			if (owner) plugin.removeChild(owner);
+			previewOwners.delete(root);
+		}
+	}
 	class OpenerWidget extends WidgetType {
 		inlineCodeParameters: InlineCodeParameters;
 		plugin: CodeStylerPlugin;
@@ -341,14 +400,24 @@ export function createCodeblockCodeMirrorExtensions(settings: CodeStylerSettings
 		const builder = new RangeSetBuilder<Decoration>();
 		const sourcePath = state.field(editorInfoField)?.file?.path ?? "";
 		let codeblockParameters: CodeblockParameters;
+		let configuration: string | undefined;
 		syntaxTree(state).iterate({
 			enter: (syntaxNode) => {
 				if (syntaxNode.type.name.includes("HyperMD-codeblock-begin")) {
 					const startLine = state.doc.lineAt(syntaxNode.from);
-					codeblockParameters = parseCodeblockParameters(trimParameterLine(startLine.text.toString()),settings.currentTheme);
+					codeblockParameters = parseCodeblockParameters(/(?:`{3,}|~{3,}).*/.exec(startLine.text)?.[0] ?? startLine.text,settings.currentTheme);
 					if (!isLanguageIgnored(codeblockParameters.language,settings.excludedLanguages) && !isCodeblockIgnored(codeblockParameters.language,settings.processedCodeblocksWhitelist) && !codeblockParameters.ignore) {
-						if (!SPECIAL_LANGUAGES.some(regExp => new RegExp(regExp).test(codeblockParameters.language)))
-							builder.add(startLine.from,startLine.from,Decoration.widget({widget: new HeaderWidget(codeblockParameters,foldValue(startLine.from,codeblockParameters.fold.enabled),settings.currentTheme.settings,sourcePath,plugin), block: true, side: -1}));
+						if (!SPECIAL_LANGUAGES.some(regExp => new RegExp(regExp).test(codeblockParameters.language))) {
+							let preview = false;
+							codeblockFoldCallback(startLine.from,state,(_,end) => {
+								if (state.selection.ranges.some(range => range.from <= end.to && range.to >= startLine.from)) return;
+								configuration ??= JSON.stringify([settings.currentTheme.settings,Object.keys(settings.currentTheme.colours.light.highlights.alternativeHighlights)]);
+								builder.add(startLine.from,end.to,Decoration.replace({widget:new CodeblockPreviewWidget(state.sliceDoc(startLine.from,end.to),codeblockParameters,sourcePath,configuration,foldValue(startLine.from,codeblockParameters.fold.enabled)),block:true,inclusiveEnd:false}));
+								preview = true;
+							});
+							if (!preview)
+								builder.add(startLine.from,startLine.from,Decoration.widget({widget: new HeaderWidget(codeblockParameters,foldValue(startLine.from,codeblockParameters.fold.enabled),settings.currentTheme.settings,sourcePath,plugin), block: true, side: -1}));
+						}
 					}
 				}
 			}
@@ -360,19 +429,20 @@ export function createCodeblockCodeMirrorExtensions(settings: CodeStylerSettings
 		const sourcePath = state.field(editorInfoField)?.file?.path ?? "";
 		const sourceMode = isSourceMode(state);
 		for (let iter = (state.field(headerDecorations,false) ?? Decoration.none).iter(); iter.value !== null; iter.next()) {
+			if (!(iter.value.spec.widget instanceof HeaderWidget)) continue;
 			const foldStart = state.doc.lineAt(iter.from);
-			const startDelimiter = testOpeningLine(foldStart.text.toString());
 			const codeblockParameters = iter.value.spec.widget.codeblockParameters;
 			const showLineNumbers = (settings.currentTheme.settings.codeblock.lineNumbers && !codeblockParameters.lineNumbers.alwaysDisabled) || codeblockParameters.lineNumbers.alwaysEnabled;
-			const wrapping = codeblockParameters.lineUnwrap.alwaysEnabled?"pre":codeblockParameters.lineUnwrap.alwaysDisabled?"pre-wrap":"";
-			const extraClasses = (["^$"].concat(SPECIAL_LANGUAGES).some(regExp => new RegExp(regExp).test(codeblockParameters.language))?"":` language-${codeblockParameters.language}`) + (wrapping?" code-styler-wrapping":"");
+			const extraClasses = codeblockParameters.language?` language-${codeblockParameters.language}`:"";
 			let foldEnd: Line | null = null;
 			let maxLineNum: number = 0;
+			let endLineNumber = state.doc.lines + 1;
 			codeblockFoldCallback(iter.from,state,(foldStart,foldEnd)=>{
 				maxLineNum = foldEnd.to-foldStart.from-1+codeblockParameters.lineNumbers.offset;
+				endLineNumber = foldEnd.number;
 			});
 			const lineNumberMargin = (maxLineNum.toString().length > 2)?maxLineNum.toString().length * state.field(charWidthState):undefined;
-			const lineStyle = `--line-number-gutter-width: ${lineNumberMargin?lineNumberMargin+"px":"calc(var(--line-number-gutter-min-width) - 12px)"};` + (wrapping?` --code-styler-line-wrapping: ${wrapping};`:"");
+			const lineStyle = `--line-number-gutter-width: ${lineNumberMargin?lineNumberMargin+"px":"calc(var(--line-number-gutter-min-width) - 12px)"};`;
 			const fenceDecoration = Decoration.line({attributes: {style: lineStyle, class: "code-styler-line"+extraClasses}});
 			builder.add(foldStart.from,foldStart.from,fenceDecoration);
 			if (showLineNumbers)
@@ -381,8 +451,7 @@ export function createCodeblockCodeMirrorExtensions(settings: CodeStylerSettings
 				const line = state.doc?.line(i);
 				if (!line)
 					break;
-				const lineText = line.text.toString();
-				if (testOpeningLine(lineText) === startDelimiter) {
+				if (i === endLineNumber) {
 					foldEnd = line;
 					break;
 				}
@@ -464,7 +533,7 @@ export function createCodeblockCodeMirrorExtensions(settings: CodeStylerSettings
 	function convertReaddFold(transaction: Transaction, readdLanguages: Array<string>) {
 		const addEffects: Array<StateEffect<unknown>> = [];
 		for (let iter = (transaction.state.field(headerDecorations,false) ?? Decoration.none).iter(); iter.value !== null; iter.next()) { //TODO (@mayurankv) Refactor: Try and make this startState
-			if (!iter.value.spec.widget.codeblockParameters.fold.enabled || !readdLanguages.includes(iter.value.spec.widget.codeblockParameters.language))
+			if (!(iter.value.spec.widget instanceof HeaderWidget) || !iter.value.spec.widget.codeblockParameters.fold.enabled || !readdLanguages.includes(iter.value.spec.widget.codeblockParameters.language))
 				continue;
 			codeblockFoldCallback(iter.from,transaction.state,(foldStart,foldEnd)=>{
 				addEffects.push(fold.of({from: foldStart.from,to: foldEnd.to,value: {spec: {language: (iter.value as Decoration).spec.widget.codeblockParameters.language}}}));
@@ -477,6 +546,7 @@ export function createCodeblockCodeMirrorExtensions(settings: CodeStylerSettings
 		state.field(foldDecorations,false)?.between(position,position,()=>{
 			folded = true;
 		});
+		state.field(hiddenDecorations,false)?.between(position,position,() => { folded = true; });
 		return folded;
 	}
 	function documentFold(state: EditorState, toFold?: boolean): Array<StateEffect<unknown>> {
@@ -515,18 +585,15 @@ export const rerender: StateEffectType<{pos: number}> = StateEffect.define();
 
 function codeblockFoldCallback(startPosition: number, state: EditorState, foldCallback: (foldStart: Line, foldEnd: Line)=>void) {
 	const foldStart = state.doc.lineAt(startPosition);
-	const startDelimiter = testOpeningLine(foldStart.text.toString());
-	let foldEnd: Line | null = null;
-	for (let i = foldStart.number+1; i <= state.doc.lines; i++) {
-		const line = state.doc.line(i);
-		const lineText = line.text.toString();
-		if (testOpeningLine(lineText) === startDelimiter) {
-			foldEnd = line;
-			break;
+	const cursor = syntaxTree(state).cursorAt(foldStart.to,-1);
+	do {
+		if (cursor.from <= foldStart.to) continue;
+		if (cursor.name.includes("HyperMD-codeblock-begin")) return;
+		if (cursor.name.includes("HyperMD-codeblock-end")) {
+			foldCallback(foldStart,state.doc.lineAt(cursor.from));
+			return;
 		}
-	}
-	if (foldEnd !== null)
-		foldCallback(foldStart,foldEnd);
+	} while (cursor.next());
 }
 
 function getInlineCodeRanges(state: EditorState, syntaxNode: SyntaxNodeRef): {parameters: {from: number, to: number, value: InlineCodeParameters | null}, text: {from: number, to: number, value: string}, section: {from: number, to: number}} | null {
@@ -569,7 +636,7 @@ function modeHighlight({start,text,language}: {start: number, text: string, lang
 }
 
 export function editingDocumentFold(view: EditorView, toFold?: boolean) {
-	view.dom.querySelectorAll<HTMLElement>(".code-styler-embed").forEach(root => readingDocumentFold(root,toFold));
+	view.dom.querySelectorAll<HTMLElement>(".code-styler-embed, .code-styler-fence-preview").forEach(root => readingDocumentFold(root,toFold));
 	view.dispatch({effects: foldAll.of((typeof toFold !== "undefined")?{toFold: toFold}:{})});
 	view.requestMeasure();
 }

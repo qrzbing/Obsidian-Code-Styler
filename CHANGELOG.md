@@ -20,6 +20,18 @@ See this project's [releases](/../../../releases).
 
 ## [Unreleased]
 
+## [1.1.14] - 2026-12-09
+
+### Fixed
+
+- Keep unwrapped Live Preview code inside each codeblock's horizontal scroll area instead of overflowing its background or scrolling the whole editor.
+- Use the global wrapping setting for ordinary fence previews, including fences without a language; the default is unwrapped lines.
+
+### Changed
+
+- Temporarily wrap ordinary fenced code while editing and restore the preview when the selection leaves the block, preserving folding and source text.
+- Share the existing detached rendering pipeline between ordinary fences, references and local code embeds.
+
 ## [1.1.13] - 2026-12-09
 
 ### Fixed
@@ -401,7 +413,8 @@ See this project's [releases](/../../../releases).
 - Updated [README](README.md).
 - Removed `none` language from supported languages since it is used by obsidian for codeblocks without a language
 
-[Unreleased]: /../../compare/1.1.13...HEAD
+[Unreleased]: /../../compare/1.1.14...HEAD
+[1.1.14]: /../../compare/1.1.13...1.1.14
 [1.1.13]: /../../compare/1.1.12...1.1.13
 [1.1.9]: /../../compare/1.1.8...1.1.9
 [1.1.8]: /../../compare/1.1.7...1.1.8

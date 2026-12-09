@@ -75,7 +75,7 @@ body {
   background: none !important;
   grid-template-columns: min-content auto;
   grid-template-rows: auto;
-  overflow-x: overlay;
+  overflow-x: auto;
   transition-duration: var(--duration-button);
   transition-property:
     max-height,
@@ -453,13 +453,10 @@ pre.code-styler-pre .code-styler-line-text {
   white-space: nowrap;
 }
 .HyperMD-codeblock:has(> .cm-widgetBuffer) > .cm-hmd-codeblock {
-  white-space: var(--code-styler-line-wrapping, break-spaces);
+  white-space: pre-wrap;
 }
-.code-styler .markdown-source-view .HyperMD-codeblock.code-styler-wrapping {
-  overflow: visible;
-}
-.code-styler .markdown-source-view .HyperMD-codeblock.code-styler-wrapping:not(:has(> .cm-widgetBuffer)) {
-  white-space: var(--code-styler-line-wrapping) !important;
+.code-styler .markdown-source-view .HyperMD-codeblock[class*=code-styler-line]:not(:has(> .cm-widgetBuffer)) {
+  white-space: pre-wrap !important;
 }
 pre.code-styler-pre.code-styler-folded::-webkit-scrollbar,
 pre.code-styler-pre.code-styler-folded code::-webkit-scrollbar,

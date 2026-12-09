@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { Component, MarkdownRenderer } from "obsidian";
-import { renderReference } from "../src/ReferenceRendering";
+import { renderCodeblock, renderReference } from "../src/ReferenceRendering";
 import { prepareReferenceContent } from "../src/Referencing";
 import { createCodeblockParameters } from "../src/Parsing/CodeblockParsing";
 import { remakeCodeblocks } from "../src/ReadingView";
@@ -24,9 +24,17 @@ it("uses the render owner and discards output when that owner becomes inactive",
 	let active=true,finish;
 	const render=vi.spyOn(MarkdownRenderer,"render").mockImplementation(()=>new Promise(resolve=>{finish=resolve;}));
 	const pending=renderReference(async()=>source(),target,createCodeblockParameters(),"note.md",plugin,owner,()=>active);
-	await Promise.resolve();expect(render.mock.calls[0][4]).toBe(owner);
+	await vi.waitFor(() => expect(render).toHaveBeenCalled());expect(render.mock.calls[0][4]).toBe(owner);
 	active=false;finish();await pending;
 	expect(target.replaceChildren).not.toHaveBeenCalled();expect(remakeCodeblocks).not.toHaveBeenCalled();
+});
+
+it("renders ordinary fences without adding a reference title or destination", async () => {
+	const {target}=elements(),parameters=createCodeblockParameters();
+	parameters.language="python";
+	await renderCodeblock(async()=>({code:"```python\nvalue\n```"}),target,parameters,"note.md",{app:{}});
+	expect(remakeCodeblocks).toHaveBeenCalledWith([],[parameters],"note.md",true,false,expect.anything(),expect.anything());
+	expect(parameters).toMatchObject({title:"",reference:"",language:"python"});
 });
 
 it("publishes only the newest load for a shared target", async()=>{
