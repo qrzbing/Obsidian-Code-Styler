@@ -331,7 +331,7 @@ export class SettingsTab extends PluginSettingTab {
 			});
 		new Setting(containerEl)
 			.setName("Unwrap codeblock lines")
-			.setDesc("Unwrap codeblock previews in reading mode and Live Preview. Code wraps while editing.")
+			.setDesc("Unwrap rendered code in reading mode, references and code file embeds. Editable fences keep the editor's wrapping behavior.")
 			.addToggle(toggle => toggle
 				.setValue(this.plugin.settings.currentTheme.settings.codeblock.unwrapLines)
 				.onChange((value) => {

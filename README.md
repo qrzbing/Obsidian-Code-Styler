@@ -188,7 +188,7 @@ Whether lines wrap or note can be set in the settings. There is an advanced opti
 
 These settings can also be set on a per codeblock basis using the `unwrap` parameter which overrides the settings. Setting `unwrap:true` will unwrap lines in the codeblock, setting `unwrap:false` will wrap lines in the codeblock, and setting `unwrap:inactive` will unwrap lines in the codeblock but will wrap them when the mouse is held down on the codeblock. The parameter `wrap` is just an alias for `unwrap:false` and `unwrap` is just an alias for `unwrap:true`.
 
-In Live Preview, fenced codeblocks use the same previews as reading mode, with horizontal scrolling contained inside each block. Without a parameter, previews follow the global wrapping setting, which defaults to unwrapped lines. Use the edit button or move the cursor into a fence to edit it; code temporarily wraps while editing, regardless of its preview setting. Leaving the fence restores the preview. Source mode is unchanged.
+In Live Preview, ordinary fenced codeblocks remain native, directly editable CodeMirror content and keep the editor's wrapping behavior. The wrapping settings and parameters above apply to rendered code in reading mode, references and code file embeds; these previews keep their own horizontal scroll area. Source mode is unchanged.
 
 Example:
 

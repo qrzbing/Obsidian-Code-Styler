@@ -4787,7 +4787,7 @@ var SettingsTab = class extends import_obsidian.PluginSettingTab {
         this.disableableComponents["languageBorderColour"].push(resetButton);
       });
     });
-    new import_obsidian.Setting(containerEl).setName("Unwrap codeblock lines").setDesc("Unwrap codeblock previews in reading mode and Live Preview. Code wraps while editing.").addToggle((toggle) => toggle.setValue(this.plugin.settings.currentTheme.settings.codeblock.unwrapLines).onChange((value) => {
+    new import_obsidian.Setting(containerEl).setName("Unwrap codeblock lines").setDesc("Unwrap rendered code in reading mode, references and code file embeds. Editable fences keep the editor's wrapping behavior.").addToggle((toggle) => toggle.setValue(this.plugin.settings.currentTheme.settings.codeblock.unwrapLines).onChange((value) => {
       this.plugin.settings.currentTheme.settings.codeblock.unwrapLines = value;
       this.generateWrapLineSettings();
       this.saveSettings(true);
@@ -18528,7 +18528,7 @@ async function getCodeblockPreElements(element3, specific, editingEmbeds) {
     }
   } else
     codeblockPreElements = [];
-  return codeblockPreElements.filter((pre) => !pre.closest(".code-styler-embed, .code-styler-fence-preview, .code-styler-rendering"));
+  return codeblockPreElements.filter((pre) => !pre.closest(".code-styler-embed, .code-styler-rendering"));
 }
 async function getCodeblocksParameters(sourcePath, cache, plugin, editingEmbeds) {
   let codeblocksParameters = [];
@@ -18707,20 +18707,14 @@ var executeCodeMutationObserver = new MutationObserver((mutations) => {
 
 // src/ReferenceRendering.ts
 var renders = /* @__PURE__ */ new WeakMap();
-function renderReference(load, target, parameters, sourcePath, plugin, owner = plugin, active = () => true) {
-  return renderCodeblock(async () => {
-    const reference = await load();
-    adjustReference(parameters, reference);
-    return reference;
-  }, target, parameters, sourcePath, plugin, owner, active);
-}
-async function renderCodeblock(load, target, parameters, sourcePath, plugin, owner = plugin, active = () => true) {
+async function renderReference(load, target, parameters, sourcePath, plugin, owner = plugin, active = () => true) {
   const staging = createDiv({ cls: "code-styler-rendering" });
   renders.set(target, staging);
   const isCurrent = () => active() && renders.get(target) === staging;
   try {
     const reference = await load();
     if (!isCurrent()) return;
+    adjustReference(parameters, reference);
     await import_obsidian6.MarkdownRenderer.render(plugin.app, reference.code, staging, sourcePath, owner);
     if (!isCurrent()) return;
     await remakeCodeblocks(Array.from(staging.querySelectorAll("pre:not(.frontmatter)")), [parameters], sourcePath, true, false, plugin, { owner, isCurrent });
@@ -19453,7 +19447,6 @@ function addReferenceSyntaxHighlight(CodeMirror) {
 function createCodeblockCodeMirrorExtensions(settings, plugin) {
   const livePreviewCompartment = new import_state.Compartment();
   const ignoreCompartment = new import_state.Compartment();
-  const previewOwners = /* @__PURE__ */ new WeakMap();
   const interaction = import_view.ViewPlugin.fromClass(
     class CodeStylerViewPlugin {
       constructor() {
@@ -19566,13 +19559,7 @@ function createCodeblockCodeMirrorExtensions(settings, plugin) {
       return value;
     },
     provide(field) {
-      return import_view.EditorView.decorations.compute([field, headerDecorations], (state) => state.field(field).update({ filter: (from, to) => {
-        let preview = false;
-        state.field(headerDecorations).between(from, to, (_2, __, decoration) => {
-          if (decoration.spec.widget instanceof CodeblockPreviewWidget) preview = true;
-        });
-        return !preview;
-      } }));
+      return import_view.EditorView.decorations.from(field);
     }
   });
   const hiddenDecorations = import_state.StateField.define({
@@ -19717,67 +19704,6 @@ function createCodeblockCodeMirrorExtensions(settings, plugin) {
       return headerContainer;
     }
   }
-  class CodeblockPreviewWidget extends import_view.WidgetType {
-    constructor(source, codeblockParameters, sourcePath, configuration, folded) {
-      super();
-      this.source = source;
-      this.codeblockParameters = codeblockParameters;
-      this.sourcePath = sourcePath;
-      this.configuration = configuration;
-      this.folded = folded;
-    }
-    eq(other) {
-      return this.source === other.source && this.sourcePath === other.sourcePath && this.configuration === other.configuration;
-    }
-    toDOM(view) {
-      const root2 = createDiv({ cls: "code-styler-fence-preview cm-embed-block markdown-rendered interactive-child" });
-      const content = root2.appendChild(createDiv());
-      const owner = plugin.addChild(new import_obsidian9.Component());
-      previewOwners.set(root2, owner);
-      let live = true;
-      owner.register(() => {
-        live = false;
-      });
-      const parameters = structuredClone(this.codeblockParameters);
-      parameters.fold.enabled = this.folded;
-      const code = this.source.replace(/^([^\n]*?(?:`{3,}|~{3,}))[^\n]*/, (_2, opening2) => opening2 + parameters.language);
-      void renderCodeblock(async () => ({ code }), content, parameters, this.sourcePath, plugin, owner, () => live).catch((error) => {
-        if (live) content.textContent = String(error);
-      }).then(() => {
-        var _a2;
-        if (!live) return;
-        (_a2 = root2.querySelector("pre")) == null ? void 0 : _a2.setAttribute("defaultFold", String(this.codeblockParameters.fold.enabled));
-        view.requestMeasure();
-      });
-      owner.registerDomEvent(root2, "transitionend", () => view.requestMeasure());
-      owner.registerDomEvent(root2, "click", (event) => {
-        const target = event.target;
-        if (!target.closest(".code-styler-header-container") || target.closest("a, button")) return;
-        const position3 = view.posAtDOM(root2);
-        const folded = !isFolded(view.state, position3);
-        codeblockFoldCallback(position3, view.state, (start, end) => {
-          view.dispatch({ effects: foldLines(folded, { from: start.from, to: end.to, value: { spec: { language: parameters.language } } }) });
-        });
-        view.requestMeasure();
-      });
-      const actions = root2.appendChild(createDiv({ cls: "embed-actions" }));
-      const edit = actions.appendChild(document.createElement("button"));
-      edit.className = "clickable-icon embed-action edit-block-button";
-      edit.setAttribute("aria-label", "Edit codeblock");
-      (0, import_obsidian9.setIcon)(edit, "pencil");
-      owner.registerDomEvent(edit, "click", () => {
-        const line = view.state.doc.lineAt(view.posAtDOM(root2));
-        view.dispatch({ selection: { anchor: Math.min(line.to + 1, view.state.doc.length) } });
-        view.focus();
-      });
-      return root2;
-    }
-    destroy(root2) {
-      const owner = previewOwners.get(root2);
-      if (owner) plugin.removeChild(owner);
-      previewOwners.delete(root2);
-    }
-  }
   class OpenerWidget extends import_view.WidgetType {
     constructor(inlineCodeParameters, plugin2) {
       super();
@@ -19796,7 +19722,6 @@ function createCodeblockCodeMirrorExtensions(settings, plugin) {
     const builder = new import_state.RangeSetBuilder();
     const sourcePath = (_c = (_b = (_a2 = state.field(import_obsidian9.editorInfoField)) == null ? void 0 : _a2.file) == null ? void 0 : _b.path) != null ? _c : "";
     let codeblockParameters;
-    let configuration;
     (0, import_language.syntaxTree)(state).iterate({
       enter: (syntaxNode) => {
         var _a3, _b2;
@@ -19804,17 +19729,8 @@ function createCodeblockCodeMirrorExtensions(settings, plugin) {
           const startLine = state.doc.lineAt(syntaxNode.from);
           codeblockParameters = parseCodeblockParameters((_b2 = (_a3 = /(?:`{3,}|~{3,}).*/.exec(startLine.text)) == null ? void 0 : _a3[0]) != null ? _b2 : startLine.text, settings.currentTheme);
           if (!isLanguageIgnored(codeblockParameters.language, settings.excludedLanguages) && !isCodeblockIgnored(codeblockParameters.language, settings.processedCodeblocksWhitelist) && !codeblockParameters.ignore) {
-            if (!SPECIAL_LANGUAGES.some((regExp) => new RegExp(regExp).test(codeblockParameters.language))) {
-              let preview = false;
-              codeblockFoldCallback(startLine.from, state, (_2, end) => {
-                if (state.selection.ranges.some((range) => range.from <= end.to && range.to >= startLine.from)) return;
-                configuration != null ? configuration : configuration = JSON.stringify([settings.currentTheme.settings, Object.keys(settings.currentTheme.colours.light.highlights.alternativeHighlights)]);
-                builder.add(startLine.from, end.to, import_view.Decoration.replace({ widget: new CodeblockPreviewWidget(state.sliceDoc(startLine.from, end.to), codeblockParameters, sourcePath, configuration, foldValue(startLine.from, codeblockParameters.fold.enabled)), block: true, inclusiveEnd: false }));
-                preview = true;
-              });
-              if (!preview)
-                builder.add(startLine.from, startLine.from, import_view.Decoration.widget({ widget: new HeaderWidget(codeblockParameters, foldValue(startLine.from, codeblockParameters.fold.enabled), settings.currentTheme.settings, sourcePath, plugin), block: true, side: -1 }));
-            }
+            if (!SPECIAL_LANGUAGES.some((regExp) => new RegExp(regExp).test(codeblockParameters.language)))
+              builder.add(startLine.from, startLine.from, import_view.Decoration.widget({ widget: new HeaderWidget(codeblockParameters, foldValue(startLine.from, codeblockParameters.fold.enabled), settings.currentTheme.settings, sourcePath, plugin), block: true, side: -1 }));
           }
         }
       }
@@ -19827,7 +19743,6 @@ function createCodeblockCodeMirrorExtensions(settings, plugin) {
     const sourcePath = (_c = (_b = (_a2 = state.field(import_obsidian9.editorInfoField)) == null ? void 0 : _a2.file) == null ? void 0 : _b.path) != null ? _c : "";
     const sourceMode = isSourceMode(state);
     for (let iter = ((_d = state.field(headerDecorations, false)) != null ? _d : import_view.Decoration.none).iter(); iter.value !== null; iter.next()) {
-      if (!(iter.value.spec.widget instanceof HeaderWidget)) continue;
       const foldStart = state.doc.lineAt(iter.from);
       const codeblockParameters = iter.value.spec.widget.codeblockParameters;
       const showLineNumbers = settings.currentTheme.settings.codeblock.lineNumbers && !codeblockParameters.lineNumbers.alwaysDisabled || codeblockParameters.lineNumbers.alwaysEnabled;
@@ -19931,7 +19846,7 @@ function createCodeblockCodeMirrorExtensions(settings, plugin) {
     var _a2;
     const addEffects = [];
     for (let iter = ((_a2 = transaction.state.field(headerDecorations, false)) != null ? _a2 : import_view.Decoration.none).iter(); iter.value !== null; iter.next()) {
-      if (!(iter.value.spec.widget instanceof HeaderWidget) || !iter.value.spec.widget.codeblockParameters.fold.enabled || !readdLanguages.includes(iter.value.spec.widget.codeblockParameters.language))
+      if (!iter.value.spec.widget.codeblockParameters.fold.enabled || !readdLanguages.includes(iter.value.spec.widget.codeblockParameters.language))
         continue;
       codeblockFoldCallback(iter.from, transaction.state, (foldStart, foldEnd) => {
         addEffects.push(fold.of({ from: foldStart.from, to: foldEnd.to, value: { spec: { language: iter.value.spec.widget.codeblockParameters.language } } }));
@@ -20040,7 +19955,7 @@ function modeHighlight({ start, text: text2, language }, builder) {
   }
 }
 function editingDocumentFold(view, toFold) {
-  view.dom.querySelectorAll(".code-styler-embed, .code-styler-fence-preview").forEach((root2) => readingDocumentFold(root2, toFold));
+  view.dom.querySelectorAll(".code-styler-embed").forEach((root2) => readingDocumentFold(root2, toFold));
   view.dispatch({ effects: foldAll.of(typeof toFold !== "undefined" ? { toFold } : {}) });
   view.requestMeasure();
 }

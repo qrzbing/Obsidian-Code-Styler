@@ -180,7 +180,7 @@ async function getCodeblockPreElements(element: HTMLElement, specific: boolean,e
 		}
 	} else
 		codeblockPreElements = [];
-	return codeblockPreElements.filter(pre => !pre.closest(".code-styler-embed, .code-styler-fence-preview, .code-styler-rendering"));
+	return codeblockPreElements.filter(pre => !pre.closest(".code-styler-embed, .code-styler-rendering"));
 }
 async function getCodeblocksParameters(sourcePath: string, cache: CachedMetadata | null, plugin: CodeStylerPlugin, editingEmbeds: boolean): Promise<Array<CodeblockParameters>> {
 	let codeblocksParameters: Array<CodeblockParameters> = [];

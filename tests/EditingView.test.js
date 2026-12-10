@@ -36,47 +36,53 @@ function fenceState(option, {language="javascript", globalUnwrap=true, livePrevi
 		extensions:[editorInfoField,editorEditorField,editorLivePreviewField.init(() => livePreview),createCodeblockCodeMirrorExtensions(settings,plugin)],
 	});
 	state.facet(EditorView.updateListener)[0]({startState:state,state,view:{dispatch(spec) { state = state.update(spec).state; }}});
-	const rows=[],previews=[];
+	const rows=[],headers=[],replacements=[];
 	for (const decorations of state.facet(EditorView.decorations)) {
 		if (typeof decorations === "function") continue;
 		for (let iter=decorations.iter();iter.value;iter.next()) {
 			if (iter.value.spec.attributes) rows.push(iter.value.spec.attributes);
-			if (iter.value.spec.widget?.source) previews.push({from:iter.from,to:iter.to,widget:iter.value.spec.widget});
+			if (iter.value.spec.block && iter.from === iter.to) headers.push(iter.value.spec.widget.codeblockParameters);
+			if (iter.from < iter.to) replacements.push({from:iter.from,to:iter.to});
 		}
 	}
-	return {rows,previews};
+	return {rows,headers,replacements};
 }
 
-describe("fence previews and editing", () => {
-	it.each(["", "unwrap", "unwrap:true", "unwrap:inactive", "wrap", "unwrap:false"])("previews %s outside the selection and leaves editing free of unwrap styles", option => {
-		const preview=fenceState(option+" ln:true hl:1");
-		expect(preview.rows).toEqual([]);
-		expect(preview.previews).toHaveLength(1);
-		expect(preview.previews[0].widget.source).toContain("long line\nshort\n```");
-		const editing=fenceState(option+" ln:true hl:1",{editing:true});
-		expect(editing.previews).toEqual([]);
-		expect(editing.rows).toHaveLength(4);
-		expect(editing.rows[1].class).toContain("code-styler-line-highlighted");
-		for (const row of editing.rows) expect(row.style).not.toContain("--code-styler-line-wrapping");
+describe("native fence editing", () => {
+	it.each(["", "unwrap", "unwrap:true", "unwrap:inactive", "wrap", "unwrap:false"])("keeps %s directly editable with the selection inside or outside", option => {
+		for (const editing of [false,true]) {
+			const {rows,headers,replacements}=fenceState(option+" ln:true hl:1",{editing});
+			expect(replacements).toEqual([]);
+			expect(headers).toHaveLength(1);
+			expect(rows).toHaveLength(4);
+			expect(rows[1].class).toContain("code-styler-line-highlighted");
+			for (const row of rows) {
+				expect(row.style).not.toMatch(/wrapping|white-space|overflow/);
+				expect(row.class).not.toContain("code-styler-wrapping");
+			}
+		}
 	});
-	it.each([true,false])("does not force a per-block override when global unwrap=%s", globalUnwrap => {
-		const {previews}=fenceState("",{globalUnwrap});
-		expect(previews[0].widget.codeblockParameters.lineUnwrap).toEqual({alwaysEnabled:false,alwaysDisabled:false,activeWrap:false});
+	it.each([true,false])("keeps native fence decorations independent of global unwrap=%s", globalUnwrap => {
+		expect(fenceState("",{globalUnwrap})).toEqual(fenceState("",{globalUnwrap:!globalUnwrap}));
 	});
-	it.each([true,false])("keeps explicit overrides when global unwrap=%s", globalUnwrap => {
-		expect(fenceState("wrap",{globalUnwrap}).previews[0].widget.codeblockParameters.lineUnwrap.alwaysDisabled).toBe(true);
-		expect(fenceState("unwrap",{globalUnwrap}).previews[0].widget.codeblockParameters.lineUnwrap.alwaysEnabled).toBe(true);
+	it("preserves parsed wrapping parameters for rendered views", () => {
+		expect(fenceState("wrap").headers[0].lineUnwrap.alwaysDisabled).toBe(true);
+		expect(fenceState("unwrap").headers[0].lineUnwrap.alwaysEnabled).toBe(true);
 	});
 	it("supports fences without a language, including the reported ASCII table", () => {
-		expect(fenceState("unwrap",{language:""}).previews[0].widget.codeblockParameters.language).toBe("");
+		expect(fenceState("unwrap",{language:""}).headers[0].language).toBe("");
 	});
-	it.each(["```", "````"])("keeps fence-looking source lines inside the preview until the closing %s", closing => {
+	it.each(["```", "````"])("decorates fence-looking source lines until the syntax tree's closing %s", closing => {
 		const body="long line\n```python\nstill code";
-		expect(fenceState("",{body,closing}).previews[0].widget.source).toContain(body+"\n"+closing);
+		expect(fenceState("",{body,closing}).rows).toHaveLength(5);
 	});
-	it("leaves source mode, ignored fences and unclosed fences without a preview", () => {
-		expect(fenceState("unwrap",{livePreview:false})).toEqual({rows:[],previews:[]});
-		expect(fenceState("unwrap ignore")).toEqual({rows:[],previews:[]});
-		expect(fenceState("unwrap",{closed:false}).previews).toEqual([]);
+	it("leaves source mode and ignored fences undecorated", () => {
+		expect(fenceState("unwrap",{livePreview:false})).toEqual({rows:[],headers:[],replacements:[]});
+		expect(fenceState("unwrap ignore")).toEqual({rows:[],headers:[],replacements:[]});
+	});
+	it("keeps unclosed fences directly editable", () => {
+		const {rows,replacements}=fenceState("unwrap",{closed:false});
+		expect(rows.length).toBeGreaterThan(0);
+		expect(replacements).toEqual([]);
 	});
 });

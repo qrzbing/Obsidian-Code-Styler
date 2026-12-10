@@ -431,10 +431,7 @@ pre.code-styler-pre .code-styler-line-text {
 	white-space: nowrap;
 }
 .HyperMD-codeblock:has(> .cm-widgetBuffer) > .cm-hmd-codeblock {
-	white-space: pre-wrap;
-}
-.code-styler .markdown-source-view .HyperMD-codeblock[class*='code-styler-line']:not(:has(> .cm-widgetBuffer)) {
-	white-space: pre-wrap !important;
+	white-space: break-spaces;
 }
 
 /** Scroll Bar */

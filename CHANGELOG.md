@@ -20,6 +20,13 @@ See this project's [releases](/../../../releases).
 
 ## [Unreleased]
 
+## [1.1.15] - 2026-12-10
+
+### Fixed
+
+- Restore native Live Preview fence editing, including direct clicking, cursor positioning and text selection, without an edit button.
+- Remove the ordinary-fence preview replacement and wrapping overrides; retain the editor's native wrapping and the existing horizontal scrolling in rendered codeblocks, references and code file embeds.
+
 ## [1.1.14] - 2026-12-09
 
 ### Fixed
@@ -413,7 +420,8 @@ See this project's [releases](/../../../releases).
 - Updated [README](README.md).
 - Removed `none` language from supported languages since it is used by obsidian for codeblocks without a language
 
-[Unreleased]: /../../compare/1.1.14...HEAD
+[Unreleased]: /../../compare/1.1.15...HEAD
+[1.1.15]: /../../compare/1.1.14...1.1.15
 [1.1.14]: /../../compare/1.1.13...1.1.14
 [1.1.13]: /../../compare/1.1.12...1.1.13
 [1.1.9]: /../../compare/1.1.8...1.1.9
