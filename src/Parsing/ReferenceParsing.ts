@@ -1,4 +1,14 @@
 import { parseYaml, requestUrl } from "obsidian";
+import {
+	LineRange,
+	ReferenceLine,
+	ReferenceParameters,
+	parseReferenceLines,
+	parseReferenceParametersWithYaml,
+} from "../core/ReferenceParams";
+
+export type { LineRange, ReferenceLine, ReferenceParameters };
+export { parseReferenceLines };
 
 export interface Reference {
 	code: string;
@@ -12,15 +22,6 @@ export interface Reference {
 		website: string,
 		info: ExternalReferenceInfo;
 	}
-}
-
-export type LineRange = [number, number];
-export type ReferenceLine = LineRange | "...";
-
-export interface ReferenceParameters {
-	filePath: string;
-	language: string;
-	lines?: Array<ReferenceLine>;
 }
 
 export interface ExternalReferenceInfo {
@@ -41,47 +42,8 @@ export interface ExternalReferenceInfo {
 	};
 }
 
-interface PassedParameters {
-	filePath?: string;
-	file?: string;
-	path?: string;
-	link?: string;
-	language?: string;
-	lang?: string;
-	lines?: string | number;
-}
-
 export function parseReferenceParameters(source: string): ReferenceParameters {
-	source = source.replace(/^([^:]+):(.+)\n/, "$1: $2\n").replace(/(?<!")\[\[(.*?)\]\](?!")/, "\"[[$1]]\"");
-	let passedParameters: PassedParameters | string | null = parseYaml(source);
-	if (passedParameters as string === source || passedParameters === null)
-		throw Error("YAML Parse Error");
-	passedParameters = passedParameters as PassedParameters;
-	const filePath = passedParameters?.filePath ?? passedParameters?.file ?? passedParameters?.path ?? passedParameters?.link;
-	if (typeof filePath === "undefined")
-		throw Error("No file specified");
-	const referenceParameters: ReferenceParameters = {filePath: filePath, language: passedParameters?.language ?? passedParameters?.lang ?? getLanguage(filePath)};
-	if (typeof passedParameters.lines !== "undefined")
-		referenceParameters.lines = parseReferenceLines(String(passedParameters.lines));
-	return referenceParameters;
-}
-
-export function parseReferenceLines(value: string): Array<ReferenceLine> {
-	const selection = value.replace(/\s+/g, "");
-	if (!selection)
-		throw Error(`Invalid line range: ${value}`);
-	return selection.split(/(,)/).filter(Boolean).map<ReferenceLine>(range => {
-		if (range === ",")
-			return "...";
-		const match = /^(\d+)(?:-(\d+))?$/.exec(range);
-		if (!match)
-			throw Error(`Invalid line range: ${range}`);
-		const start = Number(match[1]);
-		const end = Number(match[2] ?? match[1]);
-		if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 1 || end < start)
-			throw Error(`Invalid line range: ${range}`);
-		return [start, end];
-	});
+	return parseReferenceParametersWithYaml(source, parseYaml);
 }
 
 export async function parseExternalReference(reference: Reference): Promise<Partial<ExternalReferenceInfo>> {
@@ -149,12 +111,6 @@ export async function parseExternalReference(reference: Reference): Promise<Part
 	} catch (error) {
 		throw Error(`Could not parse external URL: ${error}`);
 	}
-}
-
-function getLanguage(filePath: string): string {
-	if (filePath.startsWith("[[") && filePath.endsWith("]]"))
-		filePath = filePath.slice(2, -2);
-	return filePath.slice((filePath.lastIndexOf(".") - 1 >>> 0) + 2);
 }
 
 export function timeStamp(): string {

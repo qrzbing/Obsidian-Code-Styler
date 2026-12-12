@@ -4,7 +4,7 @@ import parser from "@typescript-eslint/parser";
 import json from "eslint-plugin-json";
 
 export default [
-	{ignores: ["node_modules/**", "main.js", "**/*.md"]},
+	{ignores: ["node_modules/**", "main.js", "quartz/dist/**", "**/*.md"]},
 	{
 		files: ["**/*.ts"],
 		languageOptions: {parser, ecmaVersion: "latest", sourceType: "module"},

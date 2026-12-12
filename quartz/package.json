@@ -1,0 +1,52 @@
+{
+	"name": "@qrzbing/quartz-code-styler",
+	"version": "1.1.15",
+	"description": "Quartz 5 transformer plugin for Obsidian Code Styler reference codeblocks.",
+	"type": "module",
+	"license": "MIT",
+	"author": "qrzbing",
+	"homepage": "https://github.com/qrzbing/Obsidian-Code-Styler",
+	"repository": {
+		"type": "git",
+		"url": "https://github.com/qrzbing/Obsidian-Code-Styler"
+	},
+	"keywords": [
+		"quartz",
+		"quartz-plugin",
+		"code-styler",
+		"obsidian",
+		"reference"
+	],
+	"main": "./dist/index.js",
+	"exports": {
+		".": {
+			"import": "./dist/index.js"
+		},
+		"./package.json": "./package.json"
+	},
+	"files": [
+		"dist"
+	],
+	"quartz": {
+		"name": "code-styler",
+		"displayName": "Code Styler",
+		"description": "Render Obsidian Code Styler reference codeblocks with multi-range line selection, original line numbers, and highlights.",
+		"category": "transformer",
+		"version": "1.1.15",
+		"quartzVersion": ">=5.0.0",
+		"dependencies": [
+			"@quartz-community/syntax-highlighting"
+		],
+		"defaultOrder": 25,
+		"defaultEnabled": true,
+		"defaultOptions": {
+			"showLineNumbers": true,
+			"showHeader": true,
+			"showLanguageTag": "if_header_shown",
+			"foldPlaceholder": "Folded Code",
+			"unwrapLines": true,
+			"alternativeHighlights": {},
+			"externalReferenceCacheDir": ".obsidian/plugins/code-styler/reference-files"
+		}
+	}
+}

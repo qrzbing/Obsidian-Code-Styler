@@ -2249,7 +2249,6 @@ var PARAMETERS = ["title", "fold", "ln", "wrap", "unwrap", "ignore"];
 var TRANSITION_LENGTH = 240;
 var SPECIAL_LANGUAGES = ["^reference$", "^foofoo", "^preview$", "^include$", "^output$", "^run-.+$"];
 var SETTINGS_SOURCEPATH_PREFIX = "@Code-Styler-Settings:";
-var LOCAL_PREFIX = "@/";
 var REFERENCE_CODEBLOCK = "reference";
 var EXTERNAL_REFERENCE_PATH = "/plugins/code-styler/reference-files/";
 var EXTERNAL_REFERENCE_CACHE = EXTERNAL_REFERENCE_PATH + "cache.json";
@@ -5878,17 +5877,25 @@ var import_obsidian7 = require("obsidian");
 
 // src/Parsing/ReferenceParsing.ts
 var import_obsidian3 = require("obsidian");
-function parseReferenceParameters(source) {
+
+// src/core/ReferenceParams.ts
+function normalizeLineEndings(content) {
+  return content.replace(/\r\n?/g, "\n");
+}
+function parseReferenceParametersWithYaml(source, yamlParse) {
   var _a2, _b, _c, _d, _e;
-  source = source.replace(/^([^:]+):(.+)\n/, "$1: $2\n").replace(/(?<!")\[\[(.*?)\]\](?!")/, '"[[$1]]"');
-  let passedParameters = (0, import_obsidian3.parseYaml)(source);
-  if (passedParameters === source || passedParameters === null)
+  const normalizedSource = source.replace(/^([^:]+):(.+)\n/, "$1: $2\n").replace(/(?<!")\[\[(.*?)\]\](?!")/, '"[[$1]]"');
+  const parsed = yamlParse(normalizedSource);
+  if (parsed === normalizedSource || parsed === null || typeof parsed !== "object")
     throw Error("YAML Parse Error");
-  passedParameters = passedParameters;
+  const passedParameters = parsed;
   const filePath = (_c = (_b = (_a2 = passedParameters == null ? void 0 : passedParameters.filePath) != null ? _a2 : passedParameters == null ? void 0 : passedParameters.file) != null ? _b : passedParameters == null ? void 0 : passedParameters.path) != null ? _c : passedParameters == null ? void 0 : passedParameters.link;
   if (typeof filePath === "undefined")
     throw Error("No file specified");
-  const referenceParameters = { filePath, language: (_e = (_d = passedParameters == null ? void 0 : passedParameters.language) != null ? _d : passedParameters == null ? void 0 : passedParameters.lang) != null ? _e : getLanguage(filePath) };
+  const referenceParameters = {
+    filePath: String(filePath),
+    language: (_e = (_d = passedParameters == null ? void 0 : passedParameters.language) != null ? _d : passedParameters == null ? void 0 : passedParameters.lang) != null ? _e : getLanguageFromPath(String(filePath))
+  };
   if (typeof passedParameters.lines !== "undefined")
     referenceParameters.lines = parseReferenceLines(String(passedParameters.lines));
   return referenceParameters;
@@ -5910,6 +5917,20 @@ function parseReferenceLines(value) {
       throw Error(`Invalid line range: ${range}`);
     return [start, end];
   });
+}
+function buildReferenceCopyText(content, lines) {
+  const sourceLines = normalizeLineEndings(content).split("\n");
+  return lines.map((line) => line === "..." ? line : sourceLines.slice(line[0] - 1, line[1]).join("\n")).join("\n");
+}
+function getLanguageFromPath(filePath) {
+  if (filePath.startsWith("[[") && filePath.endsWith("]]"))
+    filePath = filePath.slice(2, -2);
+  return filePath.slice((filePath.lastIndexOf(".") - 1 >>> 0) + 2);
+}
+
+// src/Parsing/ReferenceParsing.ts
+function parseReferenceParameters(source) {
+  return parseReferenceParametersWithYaml(source, import_obsidian3.parseYaml);
 }
 async function parseExternalReference(reference) {
   var _a2, _b, _c, _d, _e, _f, _g, _h;
@@ -5976,11 +5997,6 @@ async function parseExternalReference(reference) {
   } catch (error) {
     throw Error(`Could not parse external URL: ${error}`);
   }
-}
-function getLanguage(filePath) {
-  if (filePath.startsWith("[[") && filePath.endsWith("]]"))
-    filePath = filePath.slice(2, -2);
-  return filePath.slice((filePath.lastIndexOf(".") - 1 >>> 0) + 2);
 }
 function timeStamp() {
   const date = /* @__PURE__ */ new Date();
@@ -18229,6 +18245,298 @@ function splitHighlightedLines(html5, ranges) {
   return { lines, lineCount: lineNumber };
 }
 
+// src/core/CodeblockParams.ts
+function createCodeblockParameters() {
+  return {
+    language: "",
+    title: "",
+    reference: "",
+    fold: {
+      enabled: false,
+      placeholder: ""
+    },
+    lineNumbers: {
+      alwaysEnabled: false,
+      alwaysDisabled: false,
+      offset: 0
+    },
+    lineUnwrap: {
+      alwaysEnabled: false,
+      alwaysDisabled: false,
+      activeWrap: false
+    },
+    highlights: {
+      default: {
+        lineNumbers: [],
+        plainText: [],
+        regularExpressions: []
+      },
+      alternative: {}
+    },
+    ignore: false
+  };
+}
+function parseCodeblockParametersCore(parameterLine, alternativeHighlightNames = /* @__PURE__ */ new Set()) {
+  const codeblockParameters = createCodeblockParameters();
+  if (parameterLine.startsWith("```"))
+    parameterLine = parameterLine.replace(/^```+(?=[^`]|$)/, "");
+  else if (parameterLine.startsWith("~~~"))
+    parameterLine = parameterLine.replace(/^~~~+(?=[^~]|$)/, "");
+  else
+    return codeblockParameters;
+  const rmdMatch = /^\{(.+)\} *$/.exec(parameterLine);
+  if (rmdMatch)
+    parameterLine = rmdMatch[1];
+  const languageBreak = parameterLine.indexOf(" ");
+  codeblockParameters.language = parameterLine.slice(0, languageBreak !== -1 ? languageBreak : parameterLine.length).toLowerCase();
+  codeblockParameters.lineNumbers.alwaysEnabled = codeblockParameters.language === "reference";
+  if (languageBreak === -1)
+    return codeblockParameters;
+  parameterLine = parameterLine.slice(languageBreak + 1);
+  if (rmdMatch)
+    parameterLine = "title:" + parameterLine;
+  return applyCodeblockParametersCore(parameterLine, codeblockParameters, alternativeHighlightNames);
+}
+function splitCodeblockParameters(value) {
+  const tokens = [];
+  let index2 = 0;
+  while (index2 < value.length) {
+    if (/\s/.test(value[index2])) {
+      index2++;
+      continue;
+    }
+    const start = index2;
+    const link = /^(?:ref|reference|title)[:=](\[\[|\[)/.exec(value.slice(index2));
+    if (link) {
+      let end = -1;
+      if (link[1] === "[[") {
+        const close = value.indexOf("]]", index2 + link[0].length);
+        if (close >= 0) end = close + 2;
+      } else {
+        const open = value.indexOf("](", index2 + link[0].length);
+        if (open >= 0) {
+          let depth = 1, cursor = open + 2;
+          for (; cursor < value.length && depth; cursor++) {
+            if (value[cursor] === "\\") cursor++;
+            else if (value[cursor] === "(") depth++;
+            else if (value[cursor] === ")") depth--;
+          }
+          if (!depth) end = cursor;
+        }
+      }
+      if (end >= 0) {
+        tokens.push(value.slice(start, end));
+        index2 = end;
+        continue;
+      }
+    }
+    let quote = "";
+    for (; index2 < value.length; index2++) {
+      const character = value[index2];
+      if (quote) {
+        if (character === quote) quote = "";
+      } else if (character === '"' || character === "'") quote = character;
+      else if (/\s/.test(character)) break;
+    }
+    tokens.push(value.slice(start, index2));
+  }
+  return tokens;
+}
+function applyCodeblockParametersCore(value, parameters, alternativeHighlightNames = /* @__PURE__ */ new Set()) {
+  splitCodeblockParameters(value).forEach(
+    (token) => parseCodeblockParameterString(token.replace(/(?:^,|,$)/g, ""), parameters, alternativeHighlightNames)
+  );
+  return parameters;
+}
+function parseCodeblockParameterString(parameterString, codeblockParameters, alternativeHighlightNames) {
+  if (parameterString === "ignore")
+    codeblockParameters.ignore = true;
+  else if (/^title[:=]/.test(parameterString))
+    manageTitle(parameterString, codeblockParameters);
+  else if (/^ref[:=]/.test(parameterString) || /^reference[:=]/.test(parameterString))
+    manageReference(parameterString, codeblockParameters);
+  else if (/^fold[:=]?/.test(parameterString))
+    manageFolding(parameterString, codeblockParameters);
+  else if (/^ln[:=]/.test(parameterString))
+    manageLineNumbering(parameterString, codeblockParameters);
+  else if (/^unwrap[:=]?/.test(parameterString) || parameterString === "wrap")
+    manageWrapping(parameterString, codeblockParameters);
+  else
+    addHighlights(parameterString, codeblockParameters, alternativeHighlightNames);
+}
+function manageTitle(parameterString, codeblockParameters) {
+  const titleMatch = /^(["']?)(.*?)\1$/.exec(parameterString.slice("title:".length));
+  if (titleMatch)
+    codeblockParameters.title = titleMatch[2].trim();
+  parameterString = parameterString.slice("title:".length);
+  const linkInfo = manageLink(parameterString);
+  if (linkInfo) {
+    codeblockParameters.title = linkInfo.title;
+    codeblockParameters.reference = linkInfo.reference;
+  }
+}
+function manageReference(parameterString, codeblockParameters) {
+  parameterString = parameterString.slice((/^ref[:=]/.test(parameterString) ? "ref:" : "reference:").length);
+  const linkInfo = manageLink(parameterString);
+  if (linkInfo) {
+    codeblockParameters.reference = linkInfo.reference;
+    if (codeblockParameters.title === "")
+      codeblockParameters.title = linkInfo.title;
+  }
+}
+function manageLink(parameterString) {
+  const refWikiMatch = /\[\[([^\]|\r\n]+?)(?:\|([^\]|\r\n]+?))?\]\]/.exec(parameterString);
+  const refMdMatch = /\[(.*?)\]\((.+)\)/.exec(parameterString);
+  const urlMatch = /^(["']?)(https?:\/\/.*)\1$/.exec(parameterString);
+  let title = "";
+  let reference = "";
+  if (refWikiMatch) {
+    title = refWikiMatch[2] ? refWikiMatch[2].trim() : refWikiMatch[1].trim();
+    reference = refWikiMatch[1].trim();
+  } else if (refMdMatch) {
+    title = refMdMatch[1].trim();
+    reference = refMdMatch[2].trim();
+  } else if (urlMatch) {
+    title = "URL";
+    reference = urlMatch[2].trim();
+  } else
+    return;
+  return { title, reference };
+}
+function manageFolding(parameterString, codeblockParameters) {
+  if (parameterString === "fold") {
+    codeblockParameters.fold = {
+      enabled: true,
+      placeholder: ""
+    };
+  } else {
+    const foldPlaceholderMatch = /^(["']?)(.*?)\1$/.exec(parameterString.slice("fold:".length));
+    if (foldPlaceholderMatch) {
+      codeblockParameters.fold = {
+        enabled: true,
+        placeholder: foldPlaceholderMatch[2].trim()
+      };
+    }
+  }
+}
+function manageLineNumbering(parameterString, codeblockParameters) {
+  parameterString = parameterString.slice("ln:".length);
+  if (/^\d+$/.test(parameterString)) {
+    codeblockParameters.lineNumbers = {
+      alwaysEnabled: true,
+      alwaysDisabled: false,
+      offset: parseInt(parameterString) - 1
+    };
+  } else if (parameterString.toLowerCase() === "true") {
+    codeblockParameters.lineNumbers = {
+      alwaysEnabled: true,
+      alwaysDisabled: false,
+      offset: 0
+    };
+  } else if (parameterString.toLowerCase() === "false") {
+    codeblockParameters.lineNumbers = {
+      alwaysEnabled: false,
+      alwaysDisabled: true,
+      offset: 0
+    };
+  }
+}
+function manageWrapping(parameterString, codeblockParameters) {
+  if (parameterString === "wrap") {
+    codeblockParameters.lineUnwrap = {
+      alwaysEnabled: false,
+      alwaysDisabled: true,
+      activeWrap: false
+    };
+  } else if (parameterString === "unwrap") {
+    codeblockParameters.lineUnwrap = {
+      alwaysEnabled: true,
+      alwaysDisabled: false,
+      activeWrap: false
+    };
+  } else {
+    parameterString = parameterString.slice("unwrap:".length);
+    if (parameterString.toLowerCase() === "inactive") {
+      codeblockParameters.lineUnwrap = {
+        alwaysEnabled: true,
+        alwaysDisabled: false,
+        activeWrap: true
+      };
+    } else if (parameterString.toLowerCase() === "true") {
+      codeblockParameters.lineUnwrap = {
+        alwaysEnabled: true,
+        alwaysDisabled: false,
+        activeWrap: false
+      };
+    } else if (parameterString.toLowerCase() === "false") {
+      codeblockParameters.lineUnwrap = {
+        alwaysEnabled: false,
+        alwaysDisabled: true,
+        activeWrap: false
+      };
+    }
+  }
+}
+function addHighlights(parameterString, codeblockParameters, alternativeHighlightNames) {
+  const highlightMatch = /^(\w+)[:=](.+)$/.exec(parameterString);
+  if (highlightMatch) {
+    if (highlightMatch[1] === "hl")
+      codeblockParameters.highlights.default = parseHighlightedLines(highlightMatch[2]);
+    else if (alternativeHighlightNames.has(highlightMatch[1]))
+      codeblockParameters.highlights.alternative[highlightMatch[1]] = parseHighlightedLines(highlightMatch[2]);
+  } else if (/^{[\d-,]+}$/.test(parameterString))
+    codeblockParameters.highlights.default = parseHighlightedLines(parameterString.slice(1, -1));
+}
+function parseHighlightedLines(highlightedLinesString) {
+  const highlightRules = highlightedLinesString.split(",");
+  const lineNumbers = /* @__PURE__ */ new Set();
+  const plainText = /* @__PURE__ */ new Set();
+  const regularExpressions = /* @__PURE__ */ new Set();
+  highlightRules.forEach((highlightRule) => {
+    if (/\d+-\d+/.test(highlightRule)) {
+      const [start, end] = highlightRule.split("-").map((num) => parseInt(num));
+      if (start && end && start <= end)
+        Array.from({ length: end - start + 1 }, (_2, num) => num + start).forEach((lineNumber) => lineNumbers.add(lineNumber));
+    } else if (/^\/(.*)\/$/.test(highlightRule)) {
+      try {
+        regularExpressions.add(new RegExp(highlightRule.replace(/^\/(.*)\/$/, "$1")));
+      } catch (e2) {
+      }
+    } else if (/".*"/.test(highlightRule))
+      plainText.add(highlightRule.substring(1, highlightRule.length - 1));
+    else if (/'.*'/.test(highlightRule))
+      plainText.add(highlightRule.substring(1, highlightRule.length - 1));
+    else if (/\D/.test(highlightRule))
+      plainText.add(highlightRule);
+    else if (/\d+/.test(highlightRule))
+      lineNumbers.add(parseInt(highlightRule));
+  });
+  return {
+    lineNumbers: [...lineNumbers],
+    plainText: [...plainText],
+    regularExpressions: [...regularExpressions]
+  };
+}
+function isLanguageIgnored(language, excludedLanguagesString) {
+  return parseRegexExcludedLanguages(excludedLanguagesString).some((regexExcludedLanguage) => regexExcludedLanguage.test(language));
+}
+function parseRegexExcludedLanguages(excludedLanguagesString) {
+  return excludedLanguagesString.split(",").map((regexLanguage) => new RegExp(`^${regexLanguage.trim().replace(/\*/g, ".+")}$`, "i"));
+}
+function getHighlightMatches(codeblockParameters, lineNumber, line) {
+  const effectiveLineNumber = lineNumber + codeblockParameters.lineNumbers.offset;
+  const defaultMatch = matchesHighlights(codeblockParameters.highlights.default, effectiveLineNumber, line);
+  const alternatives = [];
+  Object.entries(codeblockParameters.highlights.alternative).forEach(([alternativeHighlight, highlightedLines]) => {
+    if (matchesHighlights(highlightedLines, effectiveLineNumber, line))
+      alternatives.push(alternativeHighlight.replace(/\s+/g, "-").toLowerCase());
+  });
+  return { default: defaultMatch, alternatives };
+}
+function matchesHighlights(highlights, effectiveLineNumber, line) {
+  return highlights.lineNumbers.includes(effectiveLineNumber) || highlights.plainText.some((text2) => line.indexOf(text2) > -1) || highlights.regularExpressions.some((regExp) => regExp.test(line));
+}
+
 // src/CodeblockDecorating.ts
 var import_obsidian4 = require("obsidian");
 function createHeader(codeblockParameters, themeSettings, sourcePath, plugin, owner = plugin) {
@@ -18354,16 +18662,14 @@ function isHeaderRequired(codeblockParameters) {
   return codeblockParameters.fold.enabled || codeblockParameters.title !== "";
 }
 function getLineClass(codeblockParameters, lineNumber, line) {
-  let classList = [];
-  if (codeblockParameters.highlights.default.lineNumbers.includes(lineNumber + codeblockParameters.lineNumbers.offset) || codeblockParameters.highlights.default.plainText.some((text2) => line.indexOf(text2) > -1) || codeblockParameters.highlights.default.regularExpressions.some((regExp) => regExp.test(line)))
+  const matches = getHighlightMatches(codeblockParameters, lineNumber, line);
+  const classList = [];
+  if (matches.default)
     classList.push("code-styler-line-highlighted");
-  Object.entries(codeblockParameters.highlights.alternative).forEach(([alternativeHighlight, highlightedLines]) => {
-    if (highlightedLines.lineNumbers.includes(lineNumber + codeblockParameters.lineNumbers.offset) || highlightedLines.plainText.some((text2) => line.indexOf(text2) > -1) || highlightedLines.regularExpressions.some((regExp) => regExp.test(line)))
-      classList.push(`code-styler-line-highlighted-${alternativeHighlight.replace(/\s+/g, "-").toLowerCase()}`);
+  matches.alternatives.forEach((alternativeHighlight) => {
+    classList.push(`code-styler-line-highlighted-${alternativeHighlight}`);
   });
-  if (classList.length === 0)
-    classList = ["code-styler-line"];
-  return classList;
+  return classList.length === 0 ? ["code-styler-line"] : classList;
 }
 
 // src/ReadingView.ts
@@ -18737,6 +19043,51 @@ async function renderReference(load, target, parameters, sourcePath, plugin, own
   }
 }
 
+// src/core/PathResolution.ts
+var LOCAL_PREFIX = "@/";
+function normalizeVaultPath(rawPath) {
+  const segments = rawPath.replace(/\\/g, "/").split("/");
+  const normalized = [];
+  for (const segment of segments) {
+    if (!segment || segment === ".")
+      continue;
+    if (segment === "..") {
+      if (normalized.length === 0)
+        throw Error('Path references outside vault, too many "../"s used');
+      normalized.pop();
+      continue;
+    }
+    normalized.push(segment);
+  }
+  return normalized.join("/");
+}
+function resolveLocalReferencePath(filePath, sourcePath) {
+  const trimmed = filePath.trim().replace(/\\/g, "/");
+  if (trimmed.startsWith(LOCAL_PREFIX))
+    return normalizeVaultPath(trimmed.substring(LOCAL_PREFIX.length));
+  if (trimmed.startsWith("./") || /^[^<:"/\\>?|*]/.test(trimmed)) {
+    if (!sourcePath && sourcePath !== "")
+      throw Error("Cannot resolve relative path because the source path is missing");
+    return resolveRelativeVaultPath(trimmed, sourcePath.trim().replace(/\\/g, "/"));
+  }
+  if (trimmed.startsWith("/"))
+    throw Error(`Path should not start with "/", use "${LOCAL_PREFIX}" to reference a path relative to the vault root folder`);
+  throw Error("Cannot resolve path");
+}
+function resolveRelativeVaultPath(filePath, sourcePath) {
+  if (filePath.startsWith("./"))
+    filePath = filePath.substring(2);
+  const vaultDirs = sourcePath ? sourcePath.split("/") : [];
+  vaultDirs.pop();
+  while (filePath.startsWith("../")) {
+    if (vaultDirs.pop() !== void 0)
+      filePath = filePath.substring(3);
+    else
+      throw Error('Path references outside vault, too many "../"s used');
+  }
+  return normalizeVaultPath([...vaultDirs, filePath].join("/"));
+}
+
 // src/Referencing.ts
 async function referenceCodeblockProcessor(source, codeblockElement, context, plugin) {
   var _a2;
@@ -18790,11 +19141,9 @@ async function getReference(codeblockLines, sourcePath, plugin) {
 }
 function prepareReferenceContent(content, reference, options = "") {
   var _a2;
-  content = content.replace(/\r\n?/g, "\n");
-  if (reference.lines) {
-    const sourceLines = content.split("\n");
-    reference.copyText = reference.lines.map((line) => line === "..." ? line : sourceLines.slice(line[0] - 1, line[1]).join("\n")).join("\n");
-  }
+  content = normalizeLineEndings(content);
+  if (reference.lines)
+    reference.copyText = buildReferenceCopyText(content, reference.lines);
   const runs = (_a2 = content.match(/^[ \t]*`+/gm)) != null ? _a2 : [];
   const fence = "`".repeat(runs.reduce((length, value) => Math.max(length, value.trimStart().length + 1), 3));
   reference.code = `${fence}${reference.language} ${options}
@@ -18920,29 +19269,7 @@ function getPath(filePath, sourcePath, plugin) {
   filePath = filePath.trim();
   if (filePath.startsWith("[[") && filePath.endsWith("]]"))
     return (_b = (_a2 = plugin.app.metadataCache.getFirstLinkpathDest(filePath.slice(2, -2), sourcePath)) == null ? void 0 : _a2.path) != null ? _b : filePath;
-  filePath = filePath.replace("\\", "/");
-  if (filePath.startsWith(LOCAL_PREFIX))
-    return filePath.substring(2);
-  else if (filePath.startsWith("./") || /^[^<:"/\\>?|*]/.test(filePath)) {
-    if (!sourcePath && sourcePath != "")
-      throw Error("Cannot resolve relative path because the source path is missing");
-    return getRelativePath(filePath, sourcePath.trim());
-  } else if (filePath.startsWith("/"))
-    throw Error(`Path should not start with "/", use "${LOCAL_PREFIX}" to reference a path relative to the vault root folder`);
-  else
-    throw Error("Cannot resolve path");
-}
-function getRelativePath(filePath, sourcePath) {
-  if (filePath.startsWith("./"))
-    filePath = filePath.substring(2);
-  const vaultDirs = sourcePath.split("/");
-  vaultDirs.pop();
-  while (filePath.startsWith("../"))
-    if (vaultDirs.pop() !== void 0)
-      filePath = filePath.substring(3);
-    else
-      throw Error('Path references outside vault, too many "../"s used');
-  return (0, import_obsidian7.normalizePath)([...vaultDirs, filePath].join("/"));
+  return resolveLocalReferencePath(filePath, sourcePath);
 }
 
 // src/Parsing/CodeblockParsing.ts
@@ -18991,104 +19318,15 @@ async function parseCodeblock(codeblockLines, plugin, plugins, sourcePath) {
   return await (typeof sourcePath !== "undefined" ? pluginAdjustParameters(codeblockParameters, plugin, plugins, codeblockLines, sourcePath) : pluginAdjustParameters(codeblockParameters, plugin, plugins, codeblockLines));
 }
 function parseCodeblockParameters(parameterLine, theme) {
-  const codeblockParameters = createCodeblockParameters();
-  if (parameterLine.startsWith("```"))
-    parameterLine = parameterLine.replace(/^```+(?=[^`]|$)/, "");
-  else if (parameterLine.startsWith("~~~"))
-    parameterLine = parameterLine.replace(/^~~~+(?=[^~]|$)/, "");
-  else
-    return codeblockParameters;
-  const rmdMatch = /^\{(.+)\} *$/.exec(parameterLine);
-  if (rmdMatch)
-    parameterLine = rmdMatch[1];
-  const languageBreak = parameterLine.indexOf(" ");
-  codeblockParameters.language = parameterLine.slice(0, languageBreak !== -1 ? languageBreak : parameterLine.length).toLowerCase();
-  codeblockParameters.lineNumbers.alwaysEnabled = codeblockParameters.language === "reference";
-  if (languageBreak === -1)
-    return codeblockParameters;
-  parameterLine = parameterLine.slice(languageBreak + 1);
-  if (rmdMatch)
-    parameterLine = "title:" + parameterLine;
-  return applyCodeblockParameters(parameterLine, codeblockParameters, theme);
+  const alternativeNames = new Set(Object.keys(theme.colours.light.highlights.alternativeHighlights));
+  return parseCodeblockParametersCore(parameterLine, alternativeNames);
 }
-function createCodeblockParameters() {
-  return {
-    language: "",
-    title: "",
-    reference: "",
-    fold: {
-      enabled: false,
-      placeholder: ""
-    },
-    lineNumbers: {
-      alwaysEnabled: false,
-      alwaysDisabled: false,
-      offset: 0
-    },
-    lineUnwrap: {
-      alwaysEnabled: false,
-      alwaysDisabled: false,
-      activeWrap: false
-    },
-    highlights: {
-      default: {
-        lineNumbers: [],
-        plainText: [],
-        regularExpressions: []
-      },
-      alternative: {}
-    },
-    ignore: false
-  };
-}
-function splitCodeblockParameters(value) {
-  const tokens = [];
-  let index2 = 0;
-  while (index2 < value.length) {
-    if (/\s/.test(value[index2])) {
-      index2++;
-      continue;
-    }
-    const start = index2;
-    const link = /^(?:ref|reference|title)[:=](\[\[|\[)/.exec(value.slice(index2));
-    if (link) {
-      let end = -1;
-      if (link[1] === "[[") {
-        const close = value.indexOf("]]", index2 + link[0].length);
-        if (close >= 0) end = close + 2;
-      } else {
-        const open = value.indexOf("](", index2 + link[0].length);
-        if (open >= 0) {
-          let depth = 1, cursor = open + 2;
-          for (; cursor < value.length && depth; cursor++) {
-            if (value[cursor] === "\\") cursor++;
-            else if (value[cursor] === "(") depth++;
-            else if (value[cursor] === ")") depth--;
-          }
-          if (!depth) end = cursor;
-        }
-      }
-      if (end >= 0) {
-        tokens.push(value.slice(start, end));
-        index2 = end;
-        continue;
-      }
-    }
-    let quote = "";
-    for (; index2 < value.length; index2++) {
-      const character = value[index2];
-      if (quote) {
-        if (character === quote) quote = "";
-      } else if (character === '"' || character === "'") quote = character;
-      else if (/\s/.test(character)) break;
-    }
-    tokens.push(value.slice(start, index2));
-  }
-  return tokens;
+function createCodeblockParameters2() {
+  return createCodeblockParameters();
 }
 function applyCodeblockParameters(value, parameters, theme) {
-  splitCodeblockParameters(value).forEach((token) => parseCodeblockParameterString(token.replace(/(?:^,|,$)/g, ""), parameters, theme));
-  return parameters;
+  const alternativeNames = new Set(Object.keys(theme.colours.light.highlights.alternativeHighlights));
+  return applyCodeblockParametersCore(value, parameters, alternativeNames);
 }
 async function pluginAdjustParameters(codeblockParameters, plugin, plugins, codeblockLines, sourcePath) {
   if (codeblockParameters.language === "reference") {
@@ -19159,183 +19397,8 @@ function pluginAdjustExecuteCodeRun(codeblockParameters, plugin, plugins) {
   }
   return codeblockParameters;
 }
-function parseCodeblockParameterString(parameterString, codeblockParameters, theme) {
-  if (parameterString === "ignore")
-    codeblockParameters.ignore = true;
-  else if (/^title[:=]/.test(parameterString))
-    manageTitle(parameterString, codeblockParameters);
-  else if (/^ref[:=]/.test(parameterString) || /^reference[:=]/.test(parameterString))
-    manageReference(parameterString, codeblockParameters);
-  else if (/^fold[:=]?/.test(parameterString))
-    manageFolding(parameterString, codeblockParameters);
-  else if (/^ln[:=]/.test(parameterString))
-    manageLineNumbering(parameterString, codeblockParameters);
-  else if (/^unwrap[:=]?/.test(parameterString) || parameterString === "wrap")
-    manageWrapping(parameterString, codeblockParameters);
-  else
-    addHighlights(parameterString, codeblockParameters, theme);
-}
-function manageTitle(parameterString, codeblockParameters) {
-  const titleMatch = /^(["']?)(.*?)\1$/.exec(parameterString.slice("title:".length));
-  if (titleMatch)
-    codeblockParameters.title = titleMatch[2].trim();
-  parameterString = parameterString.slice("title:".length);
-  const linkInfo = manageLink(parameterString);
-  if (linkInfo) {
-    codeblockParameters.title = linkInfo.title;
-    codeblockParameters.reference = linkInfo.reference;
-  }
-}
-function manageReference(parameterString, codeblockParameters) {
-  parameterString = parameterString.slice((/^ref[:=]/.test(parameterString) ? "ref:" : "reference:").length);
-  const linkInfo = manageLink(parameterString);
-  if (linkInfo) {
-    codeblockParameters.reference = linkInfo.reference;
-    if (codeblockParameters.title === "")
-      codeblockParameters.title = linkInfo.title;
-  }
-}
-function manageLink(parameterString) {
-  const refWikiMatch = /\[\[([^\]|\r\n]+?)(?:\|([^\]|\r\n]+?))?\]\]/.exec(parameterString);
-  const refMdMatch = /\[(.*?)\]\((.+)\)/.exec(parameterString);
-  const urlMatch = /^(["']?)(https?:\/\/.*)\1$/.exec(parameterString);
-  let title = "";
-  let reference = "";
-  if (refWikiMatch) {
-    title = refWikiMatch[2] ? refWikiMatch[2].trim() : refWikiMatch[1].trim();
-    reference = refWikiMatch[1].trim();
-  } else if (refMdMatch) {
-    title = refMdMatch[1].trim();
-    reference = refMdMatch[2].trim();
-  } else if (urlMatch) {
-    title = "URL";
-    reference = urlMatch[2].trim();
-  } else
-    return;
-  return { title, reference };
-}
-function manageFolding(parameterString, codeblockParameters) {
-  if (parameterString === "fold") {
-    codeblockParameters.fold = {
-      enabled: true,
-      placeholder: ""
-    };
-  } else {
-    const foldPlaceholderMatch = /^(["']?)(.*?)\1$/.exec(parameterString.slice("fold:".length));
-    if (foldPlaceholderMatch) {
-      codeblockParameters.fold = {
-        enabled: true,
-        placeholder: foldPlaceholderMatch[2].trim()
-      };
-    }
-  }
-}
-function manageLineNumbering(parameterString, codeblockParameters) {
-  parameterString = parameterString.slice("ln:".length);
-  if (/^\d+$/.test(parameterString)) {
-    codeblockParameters.lineNumbers = {
-      alwaysEnabled: true,
-      alwaysDisabled: false,
-      offset: parseInt(parameterString) - 1
-    };
-  } else if (parameterString.toLowerCase() === "true") {
-    codeblockParameters.lineNumbers = {
-      alwaysEnabled: true,
-      alwaysDisabled: false,
-      offset: 0
-    };
-  } else if (parameterString.toLowerCase() === "false") {
-    codeblockParameters.lineNumbers = {
-      alwaysEnabled: false,
-      alwaysDisabled: true,
-      offset: 0
-    };
-  }
-}
-function manageWrapping(parameterString, codeblockParameters) {
-  if (parameterString === "wrap") {
-    codeblockParameters.lineUnwrap = {
-      alwaysEnabled: false,
-      alwaysDisabled: true,
-      activeWrap: false
-    };
-  } else if (parameterString === "unwrap") {
-    codeblockParameters.lineUnwrap = {
-      alwaysEnabled: true,
-      alwaysDisabled: false,
-      activeWrap: false
-    };
-  } else {
-    parameterString = parameterString.slice("unwrap:".length);
-    if (parameterString.toLowerCase() === "inactive") {
-      codeblockParameters.lineUnwrap = {
-        alwaysEnabled: true,
-        alwaysDisabled: false,
-        activeWrap: true
-      };
-    } else if (parameterString.toLowerCase() === "true") {
-      codeblockParameters.lineUnwrap = {
-        alwaysEnabled: true,
-        alwaysDisabled: false,
-        activeWrap: false
-      };
-    } else if (parameterString.toLowerCase() === "false") {
-      codeblockParameters.lineUnwrap = {
-        alwaysEnabled: false,
-        alwaysDisabled: true,
-        activeWrap: false
-      };
-    }
-  }
-}
-function addHighlights(parameterString, codeblockParameters, theme) {
-  const highlightMatch = /^(\w+)[:=](.+)$/.exec(parameterString);
-  if (highlightMatch) {
-    if (highlightMatch[1] === "hl")
-      codeblockParameters.highlights.default = parseHighlightedLines(highlightMatch[2]);
-    else if (highlightMatch[1] in theme.colours.light.highlights.alternativeHighlights)
-      codeblockParameters.highlights.alternative[highlightMatch[1]] = parseHighlightedLines(highlightMatch[2]);
-  } else if (/^{[\d-,]+}$/.test(parameterString))
-    codeblockParameters.highlights.default = parseHighlightedLines(parameterString.slice(1, -1));
-}
-function parseHighlightedLines(highlightedLinesString) {
-  const highlightRules = highlightedLinesString.split(",");
-  const lineNumbers = /* @__PURE__ */ new Set();
-  const plainText = /* @__PURE__ */ new Set();
-  const regularExpressions = /* @__PURE__ */ new Set();
-  highlightRules.forEach((highlightRule) => {
-    if (/\d+-\d+/.test(highlightRule)) {
-      const [start, end] = highlightRule.split("-").map((num) => parseInt(num));
-      if (start && end && start <= end)
-        Array.from({ length: end - start + 1 }, (_2, num) => num + start).forEach((lineNumber) => lineNumbers.add(lineNumber));
-    } else if (/^\/(.*)\/$/.test(highlightRule)) {
-      try {
-        regularExpressions.add(new RegExp(highlightRule.replace(/^\/(.*)\/$/, "$1")));
-      } catch (e2) {
-      }
-    } else if (/".*"/.test(highlightRule))
-      plainText.add(highlightRule.substring(1, highlightRule.length - 1));
-    else if (/'.*'/.test(highlightRule))
-      plainText.add(highlightRule.substring(1, highlightRule.length - 1));
-    else if (/\D/.test(highlightRule))
-      plainText.add(highlightRule);
-    else if (/\d+/.test(highlightRule))
-      lineNumbers.add(parseInt(highlightRule));
-  });
-  return {
-    lineNumbers: [...lineNumbers],
-    plainText: [...plainText],
-    regularExpressions: [...regularExpressions]
-  };
-}
-function isLanguageIgnored(language, excludedLanguagesString) {
-  return parseRegexExcludedLanguages(excludedLanguagesString).some((regexExcludedLanguage) => regexExcludedLanguage.test(language));
-}
 function isCodeblockIgnored(language, whitelistedCodeblocksString) {
   return language in import_obsidian8.MarkdownPreviewRenderer.codeBlockPostProcessors && !parseRegexExcludedLanguages(whitelistedCodeblocksString).some((regexExcludedLanguage) => regexExcludedLanguage.test(language));
-}
-function parseRegexExcludedLanguages(excludedLanguagesString) {
-  return excludedLanguagesString.split(",").map((regexLanguage) => new RegExp(`^${regexLanguage.trim().replace(/\*/g, ".+")}$`, "i"));
 }
 function getParameterLine(codeblockLines) {
   let openingCodeblockLine = getOpeningLine(codeblockLines);
@@ -20037,7 +20100,7 @@ function codeEmbedTarget(value) {
 }
 function parseCodeEmbedOptions(alias, language, theme) {
   var _a2;
-  const parameters = createCodeblockParameters();
+  const parameters = createCodeblockParameters2();
   parameters.language = language;
   const tokens = splitCodeblockParameters(alias);
   const first = (_a2 = tokens[0]) != null ? _a2 : "";
@@ -20249,7 +20312,7 @@ function registerCodeEmbeds(plugin) {
       });
       const current = () => alive && live && generation === revision;
       const previous = target.querySelector("pre.code-styler-pre");
-      const parameters = createCodeblockParameters();
+      const parameters = createCodeblockParameters2();
       let failed = false;
       const load = async () => {
         try {

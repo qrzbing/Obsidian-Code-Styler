@@ -1,9 +1,11 @@
-import { MarkdownPostProcessorContext, MarkdownSectionInformation, SectionCache, normalizePath, request } from "obsidian";
+import { MarkdownPostProcessorContext, MarkdownSectionInformation, SectionCache, request } from "obsidian";
 import { Reference, parseExternalReference, parseReferenceParameters } from "src/Parsing/ReferenceParsing";
-import { EXTERNAL_REFERENCE_PATH, EXTERNAL_REFERENCE_INFO_SUFFIX, LOCAL_PREFIX, REFERENCE_CODEBLOCK, EXTERNAL_REFERENCE_CACHE } from "src/Settings";
+import { EXTERNAL_REFERENCE_PATH, EXTERNAL_REFERENCE_INFO_SUFFIX, REFERENCE_CODEBLOCK, EXTERNAL_REFERENCE_CACHE } from "src/Settings";
 import CodeStylerPlugin from "src/main";
 import { renderReference } from "./ReferenceRendering";
 import { getFileContentLines, getParameterLine, parseCodeblockParameters } from "./Parsing/CodeblockParsing";
+import { buildReferenceCopyText, normalizeLineEndings } from "./core/ReferenceParams";
+import { resolveLocalReferencePath } from "./core/PathResolution";
 
 type Cache = Record<string, IdCache>
 interface IdCache {
@@ -61,11 +63,9 @@ export async function getReference(codeblockLines: Array<string>, sourcePath: st
 }
 
 export function prepareReferenceContent(content: string, reference: Reference, options = ""): Reference {
-	content = content.replace(/\r\n?/g, "\n");
-	if (reference.lines) {
-		const sourceLines = content.split("\n");
-		reference.copyText = reference.lines.map(line => line === "..." ? line : sourceLines.slice(line[0] - 1, line[1]).join("\n")).join("\n");
-	}
+	content = normalizeLineEndings(content);
+	if (reference.lines)
+		reference.copyText = buildReferenceCopyText(content, reference.lines);
 	const runs: string[] = content.match(/^[ \t]*`+/gm) ?? [];
 	const fence = "`".repeat(runs.reduce((length,value) => Math.max(length,value.trimStart().length + 1),3));
 	reference.code = `${fence}${reference.language} ${options}\n${content}\n${fence}`;
@@ -185,27 +185,5 @@ function getPath(filePath: string, sourcePath: string, plugin: CodeStylerPlugin)
 	filePath = filePath.trim();
 	if (filePath.startsWith("[[") && filePath.endsWith("]]"))
 		return plugin.app.metadataCache.getFirstLinkpathDest(filePath.slice(2,-2), sourcePath)?.path ?? filePath;
-	filePath = filePath.replace("\\", "/");
-	if (filePath.startsWith(LOCAL_PREFIX))
-		return filePath.substring(2);
-	else if (filePath.startsWith("./") || /^[^<:"/\\>?|*]/.test(filePath)) {
-		if (!sourcePath && sourcePath != "")
-			throw Error("Cannot resolve relative path because the source path is missing");
-		return getRelativePath(filePath, sourcePath.trim());
-	}  else if (filePath.startsWith("/"))
-		throw Error(`Path should not start with "/", use "${LOCAL_PREFIX}" to reference a path relative to the vault root folder`);
-	else
-		throw Error("Cannot resolve path");
-}
-function getRelativePath(filePath: string, sourcePath: string) {
-	if (filePath.startsWith("./"))
-		filePath = filePath.substring(2);
-	const vaultDirs = sourcePath.split("/");
-	vaultDirs.pop();
-	while (filePath.startsWith("../"))
-		if (vaultDirs.pop() !== undefined)
-			filePath = filePath.substring(3);
-		else
-			throw Error("Path references outside vault, too many \"../\"s used");
-	return normalizePath([...vaultDirs, filePath].join("/"));
+	return resolveLocalReferencePath(filePath, sourcePath);
 }

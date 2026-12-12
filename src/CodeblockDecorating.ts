@@ -1,5 +1,6 @@
 import { LANGUAGE_NAMES, CodeStylerThemeSettings, FOLD_PLACEHOLDER, GIT_ICONS, STAMP_ICON, SITE_ICONS, UPDATE_ICON } from "./Settings";
-import { CodeblockParameters, Highlights } from "./Parsing/CodeblockParsing";
+import { CodeblockParameters } from "./Parsing/CodeblockParsing";
+import { getHighlightMatches } from "./core/CodeblockParams";
 import { InlineCodeParameters } from "./Parsing/InlineCodeParsing";
 import { Component, MarkdownRenderer, MarkdownView } from "obsidian";
 import CodeStylerPlugin from "./main";
@@ -140,14 +141,12 @@ function isHeaderRequired(codeblockParameters: CodeblockParameters): boolean {
 }
 
 export function getLineClass(codeblockParameters: CodeblockParameters, lineNumber: number, line: string): Array<string> {
-	let classList: Array<string> = [];
-	if (codeblockParameters.highlights.default.lineNumbers.includes(lineNumber+codeblockParameters.lineNumbers.offset) || codeblockParameters.highlights.default.plainText.some(text => line.indexOf(text) > -1) || codeblockParameters.highlights.default.regularExpressions.some(regExp => regExp.test(line)))
+	const matches = getHighlightMatches(codeblockParameters, lineNumber, line);
+	const classList: Array<string> = [];
+	if (matches.default)
 		classList.push("code-styler-line-highlighted");
-	Object.entries(codeblockParameters.highlights.alternative).forEach(([alternativeHighlight,highlightedLines]: [string,Highlights]) => {
-		if (highlightedLines.lineNumbers.includes(lineNumber+codeblockParameters.lineNumbers.offset) || highlightedLines.plainText.some(text => line.indexOf(text) > -1) || highlightedLines.regularExpressions.some(regExp => regExp.test(line)))
-			classList.push(`code-styler-line-highlighted-${alternativeHighlight.replace(/\s+/g, "-").toLowerCase()}`);
+	matches.alternatives.forEach(alternativeHighlight => {
+		classList.push(`code-styler-line-highlighted-${alternativeHighlight}`);
 	});
-	if (classList.length === 0)
-		classList = ["code-styler-line"];
-	return classList;
+	return classList.length === 0 ? ["code-styler-line"] : classList;
 }
