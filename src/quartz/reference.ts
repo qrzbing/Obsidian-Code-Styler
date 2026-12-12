@@ -6,9 +6,15 @@ import {
 	isLineNumberingEnabled,
 	parseCodeblockParametersCore,
 } from "../core/CodeblockParams";
-import { buildDisplayRows } from "../core/LinePlan";
-import { LOCAL_PREFIX, resolveLocalReferencePath } from "../core/PathResolution";
 import {
+	codeEmbedTarget,
+	parseCodeEmbedOptionsCore,
+	resolveCodeEmbedLanguageByExtension,
+} from "../core/EmbedParams";
+import { buildDisplayRows } from "../core/LinePlan";
+import { LOCAL_PREFIX, normalizeVaultPath, resolveLocalReferencePath } from "../core/PathResolution";
+import {
+	ReferenceLine,
 	buildReferenceCopyText,
 	normalizeLineEndings,
 	parseReferenceParametersWithYaml,
@@ -76,12 +82,8 @@ function ensureInsideRoot(rootDir: string, candidatePath: string): string {
 	return resolvedCandidate;
 }
 
-function findWikilinkFile(rootDir: string, target: string): string | null {
-	const normalizedTarget = target.trim().replace(/\\/g, "/");
-	const direct = ensureInsideRoot(rootDir, path.join(rootDir, normalizedTarget));
-	if (fs.existsSync(direct) && fs.statSync(direct).isFile())
-		return normalizedTarget;
-
+function collectVaultFiles(rootDir: string): Array<string> {
+	const files: Array<string> = [];
 	const queue: Array<string> = [rootDir];
 	while (queue.length > 0) {
 		const currentDir = queue.shift() as string;
@@ -98,13 +100,84 @@ function findWikilinkFile(rootDir: string, target: string): string | null {
 			if (entry.isDirectory()) {
 				queue.push(fullPath);
 			} else if (entry.isFile()) {
-				const relPosix = path.relative(rootDir, fullPath).split(path.sep).join("/");
-				if (entry.name === normalizedTarget || relPosix.endsWith(`/${normalizedTarget}`))
-					return relPosix;
+				files.push(path.relative(rootDir, fullPath).split(path.sep).join("/"));
 			}
 		}
 	}
-	return null;
+	files.sort();
+	return files;
+}
+
+function sharedDirPrefixLength(a: string, b: string): number {
+	const aParts = a.split("/").slice(0, -1);
+	const bParts = b.split("/").slice(0, -1);
+	let shared = 0;
+	while (shared < aParts.length && shared < bParts.length && aParts[shared] === bParts[shared])
+		shared++;
+	return shared;
+}
+
+class VaultFileIndex {
+	private cachedFiles: Array<string> | null = null;
+
+	constructor(private readonly rootDir: string) {}
+
+	private getFiles(): Array<string> {
+		if (!this.cachedFiles)
+			this.cachedFiles = collectVaultFiles(this.rootDir);
+		return this.cachedFiles;
+	}
+
+	resolveWikilink(target: string, relativeSourcePath: string): string | null {
+		const normalizedTarget = target.trim().replace(/\\/g, "/").replace(/^\/+/, "");
+		if (!normalizedTarget)
+			return null;
+
+		// 1. Direct vault-root path
+		try {
+			const cleanDirect = normalizeVaultPath(normalizedTarget);
+			const directAbs = ensureInsideRoot(this.rootDir, path.join(this.rootDir, cleanDirect));
+			if (fs.existsSync(directAbs) && fs.statSync(directAbs).isFile())
+				return cleanDirect;
+		} catch {
+			// Ignore traversal attempts and fall through
+		}
+
+		// 2. Relative to the current note's directory
+		if (relativeSourcePath) {
+			try {
+				const noteDir = path.posix.dirname(relativeSourcePath);
+				const relCandidate = normalizeVaultPath(noteDir === "." ? normalizedTarget : `${noteDir}/${normalizedTarget}`);
+				const relAbs = ensureInsideRoot(this.rootDir, path.join(this.rootDir, relCandidate));
+				if (fs.existsSync(relAbs) && fs.statSync(relAbs).isFile())
+					return relCandidate;
+			} catch {
+				// Ignore invalid relative paths
+			}
+		}
+
+		// 3. Shortest/suffix match across vault (prefer longest shared prefix with note, then shortest path)
+		const suffix = `/${normalizedTarget}`;
+		const matches = this.getFiles().filter(
+			relPosix => relPosix === normalizedTarget || relPosix.endsWith(suffix),
+		);
+		if (matches.length === 0)
+			return null;
+		if (matches.length === 1)
+			return matches[0];
+
+		matches.sort((a, b) => {
+			const sharedDiff =
+				sharedDirPrefixLength(b, relativeSourcePath) - sharedDirPrefixLength(a, relativeSourcePath);
+			if (sharedDiff !== 0)
+				return sharedDiff;
+			const depthDiff = a.split("/").length - b.split("/").length;
+			if (depthDiff !== 0)
+				return depthDiff;
+			return a.localeCompare(b);
+		});
+		return matches[0];
+	}
 }
 
 function resolveReferenceSource(
@@ -112,6 +185,7 @@ function resolveReferenceSource(
 	contentRoot: string,
 	relativeSourcePath: string,
 	options: CodeStylerQuartzOptions,
+	vaultIndex: VaultFileIndex,
 ): ResolvedSourceFile {
 	const trimmed = rawFilePath.trim();
 
@@ -144,7 +218,7 @@ function resolveReferenceSource(
 
 	if (trimmed.startsWith("[[") && trimmed.endsWith("]]")) {
 		const inner = trimmed.slice(2, -2).split("|")[0];
-		const matched = findWikilinkFile(contentRoot, inner);
+		const matched = vaultIndex.resolveWikilink(inner, relativeSourcePath);
 		if (!matched)
 			throw Error(`Local File does not exist for wikilink ${trimmed}`);
 		const absolutePath = ensureInsideRoot(contentRoot, path.join(contentRoot, matched));
@@ -251,9 +325,102 @@ function resolveLink(
 	return {};
 }
 
+function serializeInlineMdast(node: MdastNode): string {
+	if (node.type === "text")
+		return node.value ?? "";
+	if (node.type === "link") {
+		const label = (node.children ?? []).map(serializeInlineMdast).join("");
+		return `[${label}](${node.url ?? ""})`;
+	}
+	if (node.type === "emphasis")
+		return `*${(node.children ?? []).map(serializeInlineMdast).join("")}*`;
+	if (node.type === "strong")
+		return `**${(node.children ?? []).map(serializeInlineMdast).join("")}**`;
+	if (Array.isArray(node.children))
+		return node.children.map(serializeInlineMdast).join("");
+	return node.value ?? "";
+}
+
+function isBlankInlineRun(nodes: Array<MdastNode>): boolean {
+	return nodes.every(node => node.type === "text" && (node.value ?? "").trim() === "");
+}
+
+function buildRenderedBlockNode(
+	file: QuartzVFile,
+	id: string,
+	resolvedSource: ResolvedSourceFile,
+	parameters: CoreCodeblockParameters,
+	language: string,
+	lines: Array<ReferenceLine> | undefined,
+	defaultLineNumbers: boolean,
+	options: CodeStylerQuartzOptions,
+): MdastNode {
+	const normalizedContent = normalizeLineEndings(resolvedSource.content);
+	const contentForHighlight = normalizedContent.endsWith("\n")
+		? normalizedContent.slice(0, -1)
+		: normalizedContent;
+	const sourceLines = contentForHighlight.split("\n");
+
+	if (lines) {
+		parameters.referenceLines = lines;
+		parameters.lineNumbers.offset = 0;
+	}
+	if (parameters.title === "")
+		parameters.title = resolvedSource.externalTitle ?? path.posix.basename(resolvedSource.vaultPath);
+	parameters.language = language;
+
+	const copyText = lines
+		? buildReferenceCopyText(normalizedContent, lines)
+		: contentForHighlight;
+	const displayRows = buildDisplayRows(sourceLines, parameters);
+	const showLineNumbers = isLineNumberingEnabled(parameters, defaultLineNumbers);
+	const shikiLanguage = getShikiLanguage(language);
+	const link = resolveLink(parameters, resolvedSource);
+
+	const plan: SerializedReferenceRenderPlan = {
+		id,
+		title: parameters.title,
+		titleTooltip: resolvedSource.externalUrl ?? resolvedSource.vaultPath,
+		linkHref: link.href,
+		linkExternal: link.external,
+		displayLanguage: getDisplayLanguageTag(language),
+		shikiLanguage,
+		showLineNumbers,
+		foldEnabled: parameters.fold.enabled,
+		foldPlaceholder: parameters.fold.placeholder || options.foldPlaceholder,
+		wrapMode: resolveWrapMode(parameters, options.unwrapLines),
+		copyText,
+		rows: displayRows as Array<SerializedDisplayRow>,
+		hasReferenceLines: Boolean(lines),
+	};
+
+	if (!file.data.codeStylerReferences)
+		file.data.codeStylerReferences = {};
+	file.data.codeStylerReferences[id] = plan;
+
+	const replacementCodeNode: MdastNode = {
+		type: "code",
+		lang: shikiLanguage,
+		meta: null,
+		value: contentForHighlight,
+	};
+
+	return {
+		type: "codeStylerReference",
+		data: {
+			hName: "div",
+			hProperties: {
+				[REF_WRAPPER_ATTR]: id,
+			},
+		},
+		children: [replacementCodeNode],
+	};
+}
+
 export function createRemarkReferencePlugin(ctx: QuartzBuildCtx, options: CodeStylerQuartzOptions) {
 	const alternativeNames = new Set(Object.keys(options.alternativeHighlights));
 	const contentRoot = path.resolve(ctx.argv.directory);
+	const vaultIndex = new VaultFileIndex(contentRoot);
 
 	return () => {
 		return (tree: MdastNode, file: QuartzVFile) => {
@@ -261,7 +428,212 @@ export function createRemarkReferencePlugin(ctx: QuartzBuildCtx, options: CodeSt
 				return;
 
 			const relativeSourcePath = (file.data.relativePath ?? "").replace(/\\/g, "/");
+			const fileSource = typeof file.value === "string"
+				? file.value
+				: (file.value ? Buffer.from(file.value).toString("utf-8") : undefined);
 			let refCounter = 0;
+
+			const tryBuildCodeEmbedNode = (inner: string): MdastNode | null => {
+				const target = codeEmbedTarget(inner);
+				if (!target)
+					return null;
+
+				const matchedPath = vaultIndex.resolveWikilink(target.path, relativeSourcePath);
+				const language = resolveCodeEmbedLanguageByExtension(matchedPath ?? target.path);
+				if (!language)
+					return null;
+
+				try {
+					const parsed = parseCodeEmbedOptionsCore(target.alias, language, alternativeNames);
+					if (parsed.parameters.ignore)
+						return null;
+					if (!matchedPath)
+						throw Error(`Local File does not exist at ${target.path}`);
+
+					const absolutePath = ensureInsideRoot(contentRoot, path.join(contentRoot, matchedPath));
+					const resolvedSource: ResolvedSourceFile = {
+						absolutePath,
+						vaultPath: matchedPath,
+						content: fs.readFileSync(absolutePath, "utf-8"),
+					};
+					return buildRenderedBlockNode(
+						file,
+						`ref-${++refCounter}`,
+						resolvedSource,
+						parsed.parameters,
+						language,
+						parsed.lines,
+						options.showEmbedLineNumbers,
+						options,
+					);
+				} catch (error) {
+					const message = error instanceof Error ? error.message : String(error);
+					return buildErrorMdastNode(message);
+				}
+			};
+
+			const splitParagraphWithCodeEmbeds = (paragraph: MdastNode): Array<MdastNode> | null => {
+				const children = paragraph.children;
+				if (!Array.isArray(children) || children.length === 0)
+					return null;
+
+				const blocks: Array<MdastNode> = [];
+				let pendingInline: Array<MdastNode> = [];
+				let replacedAny = false;
+
+				const flushPendingInline = () => {
+					if (pendingInline.length === 0)
+						return;
+					if (!isBlankInlineRun(pendingInline)) {
+						const trimmedNodes = [...pendingInline];
+						const first = trimmedNodes[0];
+						if (first.type === "text" && typeof first.value === "string")
+							trimmedNodes[0] = { ...first, value: first.value.replace(/^\s+/, "") };
+						const last = trimmedNodes[trimmedNodes.length - 1];
+						if (last.type === "text" && typeof last.value === "string")
+							trimmedNodes[trimmedNodes.length - 1] = { ...last, value: last.value.replace(/\s+$/, "") };
+						if (!isBlankInlineRun(trimmedNodes))
+							blocks.push({ type: "paragraph", children: trimmedNodes });
+					}
+					pendingInline = [];
+				};
+
+				for (let childIndex = 0; childIndex < children.length; childIndex++) {
+					const child = children[childIndex];
+
+					// Quartz's ObsidianFlavoredMarkdown (remarkObsidian) tokenizes ![[...]] into
+					// `wikilink` MDAST nodes with `embedded: true` during the parse phase.
+					if (child.type === "wikilink" && child.embedded) {
+						let rawInner: string | undefined;
+						if (
+							fileSource !== undefined &&
+							typeof child.position?.start?.offset === "number" &&
+							typeof child.position?.end?.offset === "number"
+						) {
+							const slice = fileSource.slice(child.position.start.offset, child.position.end.offset);
+							if (slice.startsWith("![[") && slice.endsWith("]]"))
+								rawInner = slice.slice(3, -2);
+						}
+						if (rawInner === undefined) {
+							const targetPart = `${child.path ?? ""}${child.heading ? `#${child.heading}` : ""}`;
+							rawInner = child.alias ? `${targetPart}|${child.alias}` : targetPart;
+						}
+						const embedBlock = tryBuildCodeEmbedNode(rawInner);
+						if (embedBlock) {
+							flushPendingInline();
+							blocks.push(embedBlock);
+							replacedAny = true;
+							continue;
+						}
+						pendingInline.push(child);
+						continue;
+					}
+
+					if (child.type !== "text" || typeof child.value !== "string" || !child.value.includes("![[")) {
+						pendingInline.push(child);
+						continue;
+					}
+
+					let text = child.value;
+					let cursor = 0;
+					let consumedEndChild = childIndex;
+
+					while (cursor < text.length) {
+						const openIdx = text.indexOf("![[", cursor);
+						if (openIdx === -1) {
+							const rest = text.slice(cursor);
+							if (rest)
+								pendingInline.push({ type: "text", value: rest });
+							break;
+						}
+
+						const beforeOpen = text.slice(cursor, openIdx);
+						const sameNodeClose = text.indexOf("]]", openIdx + 3);
+
+						if (sameNodeClose !== -1 && !text.slice(openIdx + 3, sameNodeClose).includes("\n")) {
+							const inner = text.slice(openIdx + 3, sameNodeClose);
+							const embedBlock = !inner.includes("[[") ? tryBuildCodeEmbedNode(inner) : null;
+							if (embedBlock) {
+								if (beforeOpen)
+									pendingInline.push({ type: "text", value: beforeOpen });
+								flushPendingInline();
+								blocks.push(embedBlock);
+								replacedAny = true;
+								cursor = sameNodeClose + 2;
+								continue;
+							}
+							pendingInline.push({ type: "text", value: text.slice(cursor, sameNodeClose + 2) });
+							cursor = sameNodeClose + 2;
+							continue;
+						}
+
+						// Handle embeds split across multiple inline MDAST nodes (e.g. title:[Guide](notes/guide.md))
+						let closeChildIndex = -1;
+						let closeIdx = -1;
+						for (let scanIndex = consumedEndChild + 1; scanIndex < children.length; scanIndex++) {
+							const scanNode = children[scanIndex];
+							if (scanNode.type === "inlineCode")
+								break;
+							if (scanNode.type === "text" && typeof scanNode.value === "string") {
+								const foundClose = scanNode.value.indexOf("]]");
+								if (foundClose !== -1) {
+									closeChildIndex = scanIndex;
+									closeIdx = foundClose;
+									break;
+								}
+							}
+						}
+
+						if (closeChildIndex !== -1) {
+							const openChild = children[consumedEndChild];
+							const closeChild = children[closeChildIndex];
+							let rawInner: string;
+							if (
+								fileSource !== undefined &&
+								typeof openChild.position?.start?.offset === "number" &&
+								typeof closeChild.position?.start?.offset === "number"
+							) {
+								const rawStart = openChild.position.start.offset + openIdx + 3;
+								const rawEnd = closeChild.position.start.offset + closeIdx;
+								rawInner = fileSource.slice(rawStart, rawEnd);
+							} else {
+								const middle = children
+									.slice(consumedEndChild + 1, closeChildIndex)
+									.map(serializeInlineMdast)
+									.join("");
+								rawInner = text.slice(openIdx + 3) + middle + (closeChild.value ?? "").slice(0, closeIdx);
+							}
+
+							const embedBlock =
+								!rawInner.includes("\n") && !rawInner.includes("[[")
+									? tryBuildCodeEmbedNode(rawInner)
+									: null;
+
+							if (embedBlock) {
+								if (beforeOpen)
+									pendingInline.push({ type: "text", value: beforeOpen });
+								flushPendingInline();
+								blocks.push(embedBlock);
+								replacedAny = true;
+								consumedEndChild = closeChildIndex;
+								text = closeChild.value ?? "";
+								cursor = closeIdx + 2;
+								continue;
+							}
+						}
+
+						pendingInline.push({ type: "text", value: text.slice(cursor, openIdx + 3) });
+						cursor = openIdx + 3;
+					}
+
+					childIndex = consumedEndChild;
+				}
+
+				if (!replacedAny)
+					return null;
+				flushPendingInline();
+				return blocks;
+			};
 
 			const transformChildren = (parent: MdastNode) => {
 				if (!Array.isArray(parent.children))
@@ -282,74 +654,32 @@ export function createRemarkReferencePlugin(ctx: QuartzBuildCtx, options: CodeSt
 								contentRoot,
 								relativeSourcePath,
 								options,
+								vaultIndex,
 							);
-
-							const normalizedContent = normalizeLineEndings(resolvedSource.content);
-							const contentForHighlight = normalizedContent.endsWith("\n")
-								? normalizedContent.slice(0, -1)
-								: normalizedContent;
-							const sourceLines = contentForHighlight.split("\n");
-
-							if (refParams.lines) {
-								parameters.referenceLines = refParams.lines;
-								parameters.lineNumbers.offset = 0;
-							}
-							if (parameters.title === "")
-								parameters.title = resolvedSource.externalTitle ?? path.posix.basename(resolvedSource.vaultPath);
-							parameters.language = refParams.language;
-
-							const copyText = refParams.lines
-								? buildReferenceCopyText(normalizedContent, refParams.lines)
-								: contentForHighlight;
-							const displayRows = buildDisplayRows(sourceLines, parameters);
-							const showLineNumbers = isLineNumberingEnabled(parameters, options.showLineNumbers);
-							const shikiLanguage = getShikiLanguage(refParams.language);
-							const link = resolveLink(parameters, resolvedSource);
-							const id = `ref-${++refCounter}`;
-
-							const plan: SerializedReferenceRenderPlan = {
-								id,
-								title: parameters.title,
-								titleTooltip: resolvedSource.externalUrl ?? resolvedSource.vaultPath,
-								linkHref: link.href,
-								linkExternal: link.external,
-								displayLanguage: getDisplayLanguageTag(refParams.language),
-								shikiLanguage,
-								showLineNumbers,
-								foldEnabled: parameters.fold.enabled,
-								foldPlaceholder: parameters.fold.placeholder || options.foldPlaceholder,
-								wrapMode: resolveWrapMode(parameters, options.unwrapLines),
-								copyText,
-								rows: displayRows as Array<SerializedDisplayRow>,
-								hasReferenceLines: Boolean(refParams.lines),
-							};
-
-							if (!file.data.codeStylerReferences)
-								file.data.codeStylerReferences = {};
-							file.data.codeStylerReferences[id] = plan;
-
-							const replacementCodeNode: MdastNode = {
-								type: "code",
-								lang: shikiLanguage,
-								meta: null,
-								value: contentForHighlight,
-							};
-
-							parent.children[index] = {
-								type: "codeStylerReference",
-								data: {
-									hName: "div",
-									hProperties: {
-										[REF_WRAPPER_ATTR]: id,
-									},
-								},
-								children: [replacementCodeNode],
-							};
+							parent.children[index] = buildRenderedBlockNode(
+								file,
+								`ref-${++refCounter}`,
+								resolvedSource,
+								parameters,
+								refParams.language,
+								refParams.lines,
+								options.showLineNumbers,
+								options,
+							);
 						} catch (error) {
 							const message = error instanceof Error ? error.message : String(error);
 							parent.children[index] = buildErrorMdastNode(message);
 						}
 						continue;
+					}
+
+					if (options.enableCodeEmbeds && node.type === "paragraph") {
+						const replacementBlocks = splitParagraphWithCodeEmbeds(node);
+						if (replacementBlocks) {
+							parent.children.splice(index, 1, ...replacementBlocks);
+							index += replacementBlocks.length - 1;
+							continue;
+						}
 					}
 
 					transformChildren(node);

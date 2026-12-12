@@ -41,6 +41,8 @@
 		"defaultEnabled": true,
 		"defaultOptions": {
 			"showLineNumbers": true,
+			"showEmbedLineNumbers": false,
+			"enableCodeEmbeds": true,
 			"showHeader": true,
 			"showLanguageTag": "if_header_shown",
 			"foldPlaceholder": "Folded Code",

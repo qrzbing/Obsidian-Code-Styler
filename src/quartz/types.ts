@@ -10,6 +10,7 @@ export interface QuartzBuildCtx {
 
 export interface QuartzVFile {
 	path?: string;
+	value?: string | Uint8Array;
 	data: {
 		filePath?: string;
 		relativePath?: string;
@@ -19,13 +20,24 @@ export interface QuartzVFile {
 	};
 }
 
+export interface MdastPosition {
+	start?: { offset?: number };
+	end?: { offset?: number };
+}
+
 export interface MdastNode {
 	type: string;
 	lang?: string | null;
 	meta?: string | null;
 	value?: string;
+	url?: string;
+	embedded?: boolean;
+	path?: string;
+	heading?: string;
+	alias?: string;
 	children?: Array<MdastNode>;
 	data?: Record<string, unknown>;
+	position?: MdastPosition;
 }
 
 export interface QuartzStaticResources {
@@ -46,6 +58,8 @@ export type LanguageTagDisplay = "always" | "if_header_shown" | "none";
 
 export interface CodeStylerQuartzOptions {
 	showLineNumbers: boolean;
+	showEmbedLineNumbers: boolean;
+	enableCodeEmbeds: boolean;
 	showHeader: boolean;
 	showLanguageTag: LanguageTagDisplay;
 	foldPlaceholder: string;
@@ -56,6 +70,8 @@ export interface CodeStylerQuartzOptions {
 
 export const DEFAULT_QUARTZ_OPTIONS: CodeStylerQuartzOptions = {
 	showLineNumbers: true,
+	showEmbedLineNumbers: false,
+	enableCodeEmbeds: true,
 	showHeader: true,
 	showLanguageTag: "if_header_shown",
 	foldPlaceholder: "Folded Code",

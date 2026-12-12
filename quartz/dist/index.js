@@ -5754,137 +5754,6 @@ function isLineNumberingEnabled(codeblockParameters, defaultEnabled) {
   return defaultEnabled && !codeblockParameters.lineNumbers.alwaysDisabled || codeblockParameters.lineNumbers.alwaysEnabled;
 }
 
-// src/core/LinePlan.ts
-function buildDisplayRows(sourceLines, parameters) {
-  const rows = [];
-  if (parameters.referenceLines) {
-    for (const item of parameters.referenceLines) {
-      if (item === "...") {
-        rows.push({ kind: "ellipsis" });
-        continue;
-      }
-      const [start, end] = item;
-      const lastLine = Math.min(end, sourceLines.length);
-      for (let lineNumber = start; lineNumber <= lastLine; lineNumber++) {
-        const matches = getHighlightMatches(parameters, lineNumber, sourceLines[lineNumber - 1] ?? "");
-        rows.push({
-          kind: "line",
-          sourceLineNumber: lineNumber,
-          displayLineNumber: lineNumber + parameters.lineNumbers.offset,
-          defaultHighlight: matches.default,
-          alternativeHighlights: matches.alternatives
-        });
-      }
-    }
-    return rows;
-  }
-  for (let index = 0; index < sourceLines.length; index++) {
-    const lineNumber = index + 1;
-    const matches = getHighlightMatches(parameters, lineNumber, sourceLines[index]);
-    rows.push({
-      kind: "line",
-      sourceLineNumber: lineNumber,
-      displayLineNumber: lineNumber + parameters.lineNumbers.offset,
-      defaultHighlight: matches.default,
-      alternativeHighlights: matches.alternatives
-    });
-  }
-  return rows;
-}
-
-// src/core/PathResolution.ts
-var LOCAL_PREFIX = "@/";
-function normalizeVaultPath(rawPath) {
-  const segments = rawPath.replace(/\\/g, "/").split("/");
-  const normalized = [];
-  for (const segment of segments) {
-    if (!segment || segment === ".")
-      continue;
-    if (segment === "..") {
-      if (normalized.length === 0)
-        throw Error('Path references outside vault, too many "../"s used');
-      normalized.pop();
-      continue;
-    }
-    normalized.push(segment);
-  }
-  return normalized.join("/");
-}
-function resolveLocalReferencePath(filePath, sourcePath) {
-  const trimmed = filePath.trim().replace(/\\/g, "/");
-  if (trimmed.startsWith(LOCAL_PREFIX))
-    return normalizeVaultPath(trimmed.substring(LOCAL_PREFIX.length));
-  if (trimmed.startsWith("./") || /^[^<:"/\\>?|*]/.test(trimmed)) {
-    if (!sourcePath && sourcePath !== "")
-      throw Error("Cannot resolve relative path because the source path is missing");
-    return resolveRelativeVaultPath(trimmed, sourcePath.trim().replace(/\\/g, "/"));
-  }
-  if (trimmed.startsWith("/"))
-    throw Error(`Path should not start with "/", use "${LOCAL_PREFIX}" to reference a path relative to the vault root folder`);
-  throw Error("Cannot resolve path");
-}
-function resolveRelativeVaultPath(filePath, sourcePath) {
-  if (filePath.startsWith("./"))
-    filePath = filePath.substring(2);
-  const vaultDirs = sourcePath ? sourcePath.split("/") : [];
-  vaultDirs.pop();
-  while (filePath.startsWith("../")) {
-    if (vaultDirs.pop() !== void 0)
-      filePath = filePath.substring(3);
-    else
-      throw Error('Path references outside vault, too many "../"s used');
-  }
-  return normalizeVaultPath([...vaultDirs, filePath].join("/"));
-}
-
-// src/core/ReferenceParams.ts
-function normalizeLineEndings(content) {
-  return content.replace(/\r\n?/g, "\n");
-}
-function parseReferenceParametersWithYaml(source, yamlParse) {
-  const normalizedSource = source.replace(/^([^:]+):(.+)\n/, "$1: $2\n").replace(/(?<!")\[\[(.*?)\]\](?!")/, '"[[$1]]"');
-  const parsed = yamlParse(normalizedSource);
-  if (parsed === normalizedSource || parsed === null || typeof parsed !== "object")
-    throw Error("YAML Parse Error");
-  const passedParameters = parsed;
-  const filePath = passedParameters?.filePath ?? passedParameters?.file ?? passedParameters?.path ?? passedParameters?.link;
-  if (typeof filePath === "undefined")
-    throw Error("No file specified");
-  const referenceParameters = {
-    filePath: String(filePath),
-    language: passedParameters?.language ?? passedParameters?.lang ?? getLanguageFromPath(String(filePath))
-  };
-  if (typeof passedParameters.lines !== "undefined")
-    referenceParameters.lines = parseReferenceLines(String(passedParameters.lines));
-  return referenceParameters;
-}
-function parseReferenceLines(value) {
-  const selection = value.replace(/\s+/g, "");
-  if (!selection)
-    throw Error(`Invalid line range: ${value}`);
-  return selection.split(/(,)/).filter(Boolean).map((range) => {
-    if (range === ",")
-      return "...";
-    const match = /^(\d+)(?:-(\d+))?$/.exec(range);
-    if (!match)
-      throw Error(`Invalid line range: ${range}`);
-    const start = Number(match[1]);
-    const end = Number(match[2] ?? match[1]);
-    if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 1 || end < start)
-      throw Error(`Invalid line range: ${range}`);
-    return [start, end];
-  });
-}
-function buildReferenceCopyText(content, lines) {
-  const sourceLines = normalizeLineEndings(content).split("\n");
-  return lines.map((line) => line === "..." ? line : sourceLines.slice(line[0] - 1, line[1]).join("\n")).join("\n");
-}
-function getLanguageFromPath(filePath) {
-  if (filePath.startsWith("[[") && filePath.endsWith("]]"))
-    filePath = filePath.slice(2, -2);
-  return filePath.slice((filePath.lastIndexOf(".") - 1 >>> 0) + 2);
-}
-
 // src/Settings.ts
 var THEME_DEFAULT_SETTINGS = {
   codeblock: {
@@ -6811,6 +6680,321 @@ var EXECUTE_CODE_LANGUAGE_ALIASES = ["javascript", "typescript", "bash", "csharp
 var EXECUTE_CODE_CANONICAL_LANGUAGES = ["js", "ts", "cs", "lean", "lua", "python", "cpp", "prolog", "shell", "groovy", "r", "go", "rust", "java", "powershell", "kotlin", "mathematica", "haskell", "scala", "swift", "racket", "fsharp", "c", "dart", "ruby", "batch", "sql", "octave", "maxima", "applescript", "zig", "ocaml"];
 var EXECUTE_CODE_SUPPORTED_LANGUAGES = [...EXECUTE_CODE_LANGUAGE_ALIASES, ...EXECUTE_CODE_CANONICAL_LANGUAGES];
 
+// src/core/ReferenceParams.ts
+function normalizeLineEndings(content) {
+  return content.replace(/\r\n?/g, "\n");
+}
+function parseReferenceParametersWithYaml(source, yamlParse) {
+  const normalizedSource = source.replace(/^([^:]+):(.+)\n/, "$1: $2\n").replace(/(?<!")\[\[(.*?)\]\](?!")/, '"[[$1]]"');
+  const parsed = yamlParse(normalizedSource);
+  if (parsed === normalizedSource || parsed === null || typeof parsed !== "object")
+    throw Error("YAML Parse Error");
+  const passedParameters = parsed;
+  const filePath = passedParameters?.filePath ?? passedParameters?.file ?? passedParameters?.path ?? passedParameters?.link;
+  if (typeof filePath === "undefined")
+    throw Error("No file specified");
+  const referenceParameters = {
+    filePath: String(filePath),
+    language: passedParameters?.language ?? passedParameters?.lang ?? getLanguageFromPath(String(filePath))
+  };
+  if (typeof passedParameters.lines !== "undefined")
+    referenceParameters.lines = parseReferenceLines(String(passedParameters.lines));
+  return referenceParameters;
+}
+function parseReferenceLines(value) {
+  const selection = value.replace(/\s+/g, "");
+  if (!selection)
+    throw Error(`Invalid line range: ${value}`);
+  return selection.split(/(,)/).filter(Boolean).map((range) => {
+    if (range === ",")
+      return "...";
+    const match = /^(\d+)(?:-(\d+))?$/.exec(range);
+    if (!match)
+      throw Error(`Invalid line range: ${range}`);
+    const start = Number(match[1]);
+    const end = Number(match[2] ?? match[1]);
+    if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 1 || end < start)
+      throw Error(`Invalid line range: ${range}`);
+    return [start, end];
+  });
+}
+function buildReferenceCopyText(content, lines) {
+  const sourceLines = normalizeLineEndings(content).split("\n");
+  return lines.map((line) => line === "..." ? line : sourceLines.slice(line[0] - 1, line[1]).join("\n")).join("\n");
+}
+function getLanguageFromPath(filePath) {
+  if (filePath.startsWith("[[") && filePath.endsWith("]]"))
+    filePath = filePath.slice(2, -2);
+  return filePath.slice((filePath.lastIndexOf(".") - 1 >>> 0) + 2);
+}
+
+// src/core/EmbedParams.ts
+var NATIVE_EMBED_EXTENSIONS = /* @__PURE__ */ new Set([
+  "md",
+  "markdown",
+  "mdown",
+  "mkd",
+  "mkdn",
+  "mdwn",
+  "rmd",
+  "qmd",
+  "svg",
+  "canvas",
+  "base"
+]);
+var PLAIN_EMBED_EXTENSIONS = /* @__PURE__ */ new Set([
+  "txt",
+  "text",
+  "log",
+  "csv",
+  "tsv"
+]);
+var NON_CODE_EMBED_EXTENSIONS = /* @__PURE__ */ new Set([
+  "png",
+  "jpg",
+  "jpeg",
+  "gif",
+  "webp",
+  "bmp",
+  "ico",
+  "avif",
+  "tiff",
+  "tif",
+  "pdf",
+  "mp3",
+  "wav",
+  "ogg",
+  "m4a",
+  "flac",
+  "aac",
+  "mp4",
+  "webm",
+  "mov",
+  "mkv",
+  "avi",
+  "zip",
+  "tar",
+  "gz",
+  "bz2",
+  "xz",
+  "7z",
+  "rar",
+  "woff",
+  "woff2",
+  "ttf",
+  "otf",
+  "eot",
+  "exe",
+  "dll",
+  "so",
+  "dylib",
+  "bin",
+  "wasm",
+  "pyc",
+  "class",
+  "jar",
+  "db",
+  "sqlite",
+  "sqlite3",
+  "doc",
+  "docx",
+  "xls",
+  "xlsx",
+  "ppt",
+  "pptx"
+]);
+var EXTENSION_LANGUAGE_MAP = {
+  h: "c",
+  hh: "cpp",
+  hpp: "cpp",
+  hxx: "cpp",
+  cc: "cpp",
+  cxx: "cpp",
+  rs: "rust",
+  mjs: "js",
+  cjs: "js",
+  mts: "ts",
+  cts: "ts",
+  jsonc: "jsonc",
+  json5: "json5",
+  kt: "kotlin",
+  kts: "kotlin",
+  ex: "elixir",
+  exs: "elixir",
+  erl: "erlang",
+  hrl: "erlang",
+  hs: "haskell",
+  ml: "ocaml",
+  mli: "ocaml",
+  rb: "ruby",
+  pl: "perl",
+  pm: "perl",
+  ps1: "powershell",
+  psm1: "powershell",
+  bat: "batch",
+  cmd: "batch",
+  zsh: "bash",
+  fish: "fish",
+  service: "service",
+  socket: "socket",
+  timer: "timer",
+  mount: "mount",
+  target: "target",
+  conf: "conf",
+  cfg: "cfg",
+  env: "ini",
+  tf: "hcl",
+  tfvars: "hcl",
+  hcl: "hcl",
+  vue: "vue",
+  svelte: "svelte",
+  astro: "astro",
+  proto: "protobuf",
+  zig: "zig",
+  sol: "solidity",
+  prisma: "prisma",
+  jq: "jq",
+  awk: "awk",
+  dts: "dts",
+  dtsi: "dts",
+  ld: "c"
+};
+function codeEmbedTarget(value) {
+  const pipe = value.indexOf("|");
+  const targetPath = (pipe < 0 ? value : value.slice(0, pipe)).trim().normalize("NFC");
+  if (!targetPath || /^(?:[a-z][\w+.-]*:|\/\/)/i.test(targetPath) || targetPath.includes("#"))
+    return;
+  return { path: targetPath, alias: pipe < 0 ? "" : value.slice(pipe + 1).trim() };
+}
+function resolveCodeEmbedLanguageByExtension(filePath) {
+  const base = filePath.split(/[\\/]/).pop() ?? filePath;
+  const dot = base.lastIndexOf(".");
+  if (dot <= 0 || dot === base.length - 1)
+    return void 0;
+  const extension = base.slice(dot + 1).toLowerCase();
+  if (NATIVE_EMBED_EXTENSIONS.has(extension) || NON_CODE_EMBED_EXTENSIONS.has(extension))
+    return void 0;
+  if (PLAIN_EMBED_EXTENSIONS.has(extension))
+    return "text";
+  if (extension === "reference")
+    return void 0;
+  if (extension in EXTENSION_LANGUAGE_MAP)
+    return EXTENSION_LANGUAGE_MAP[extension];
+  if (extension in LANGUAGE_NAMES)
+    return extension;
+  return void 0;
+}
+function parseCodeEmbedOptionsCore(alias, language, alternativeHighlightNames = /* @__PURE__ */ new Set()) {
+  const parameters = createCodeblockParameters();
+  parameters.language = language;
+  const tokens = splitCodeblockParameters(alias);
+  const first = tokens[0] ?? "";
+  const isParameter = /^(?:[@#]|(?:title|ref|reference|ln)[:=]|fold(?:[:=]|$)|unwrap(?:[:=]|$)|wrap$|ignore$)/.test(first) || /^(\w+)[:=]/.test(first) && (first.split(/[:=]/)[0] === "hl" || alternativeHighlightNames.has(first.split(/[:=]/)[0]));
+  if (!isParameter) {
+    parameters.title = alias;
+    return { parameters };
+  }
+  let lines;
+  for (const token of tokens) {
+    if (token.startsWith("@") || token.startsWith("#")) {
+      let value = token.slice(1);
+      if (/^(["']).*\1$/.test(value))
+        value = value.slice(1, -1);
+      const selection = parseReferenceLines(value);
+      if (token[0] === "@")
+        lines = selection;
+      else
+        applyCodeblockParametersCore("hl:" + value.replace(/\s+/g, ""), parameters, alternativeHighlightNames);
+    } else {
+      applyCodeblockParametersCore(token, parameters, alternativeHighlightNames);
+    }
+  }
+  return { parameters, lines };
+}
+
+// src/core/LinePlan.ts
+function buildDisplayRows(sourceLines, parameters) {
+  const rows = [];
+  if (parameters.referenceLines) {
+    for (const item of parameters.referenceLines) {
+      if (item === "...") {
+        rows.push({ kind: "ellipsis" });
+        continue;
+      }
+      const [start, end] = item;
+      const lastLine = Math.min(end, sourceLines.length);
+      for (let lineNumber = start; lineNumber <= lastLine; lineNumber++) {
+        const matches = getHighlightMatches(parameters, lineNumber, sourceLines[lineNumber - 1] ?? "");
+        rows.push({
+          kind: "line",
+          sourceLineNumber: lineNumber,
+          displayLineNumber: lineNumber + parameters.lineNumbers.offset,
+          defaultHighlight: matches.default,
+          alternativeHighlights: matches.alternatives
+        });
+      }
+    }
+    return rows;
+  }
+  for (let index = 0; index < sourceLines.length; index++) {
+    const lineNumber = index + 1;
+    const matches = getHighlightMatches(parameters, lineNumber, sourceLines[index]);
+    rows.push({
+      kind: "line",
+      sourceLineNumber: lineNumber,
+      displayLineNumber: lineNumber + parameters.lineNumbers.offset,
+      defaultHighlight: matches.default,
+      alternativeHighlights: matches.alternatives
+    });
+  }
+  return rows;
+}
+
+// src/core/PathResolution.ts
+var LOCAL_PREFIX = "@/";
+function normalizeVaultPath(rawPath) {
+  const segments = rawPath.replace(/\\/g, "/").split("/");
+  const normalized = [];
+  for (const segment of segments) {
+    if (!segment || segment === ".")
+      continue;
+    if (segment === "..") {
+      if (normalized.length === 0)
+        throw Error('Path references outside vault, too many "../"s used');
+      normalized.pop();
+      continue;
+    }
+    normalized.push(segment);
+  }
+  return normalized.join("/");
+}
+function resolveLocalReferencePath(filePath, sourcePath) {
+  const trimmed = filePath.trim().replace(/\\/g, "/");
+  if (trimmed.startsWith(LOCAL_PREFIX))
+    return normalizeVaultPath(trimmed.substring(LOCAL_PREFIX.length));
+  if (trimmed.startsWith("./") || /^[^<:"/\\>?|*]/.test(trimmed)) {
+    if (!sourcePath && sourcePath !== "")
+      throw Error("Cannot resolve relative path because the source path is missing");
+    return resolveRelativeVaultPath(trimmed, sourcePath.trim().replace(/\\/g, "/"));
+  }
+  if (trimmed.startsWith("/"))
+    throw Error(`Path should not start with "/", use "${LOCAL_PREFIX}" to reference a path relative to the vault root folder`);
+  throw Error("Cannot resolve path");
+}
+function resolveRelativeVaultPath(filePath, sourcePath) {
+  if (filePath.startsWith("./"))
+    filePath = filePath.substring(2);
+  const vaultDirs = sourcePath ? sourcePath.split("/") : [];
+  vaultDirs.pop();
+  while (filePath.startsWith("../")) {
+    if (vaultDirs.pop() !== void 0)
+      filePath = filePath.substring(3);
+    else
+      throw Error('Path references outside vault, too many "../"s used');
+  }
+  return normalizeVaultPath([...vaultDirs, filePath].join("/"));
+}
+
 // src/quartz/reference.ts
 var REF_WRAPPER_ATTR = "data-code-styler-ref-id";
 var SHIKI_LANGUAGE_FALLBACKS = {
@@ -6848,11 +7032,8 @@ function ensureInsideRoot(rootDir, candidatePath) {
     throw Error('Path references outside vault, too many "../"s used');
   return resolvedCandidate;
 }
-function findWikilinkFile(rootDir, target) {
-  const normalizedTarget = target.trim().replace(/\\/g, "/");
-  const direct = ensureInsideRoot(rootDir, path.join(rootDir, normalizedTarget));
-  if (fs.existsSync(direct) && fs.statSync(direct).isFile())
-    return normalizedTarget;
+function collectVaultFiles(rootDir) {
+  const files = [];
   const queue = [rootDir];
   while (queue.length > 0) {
     const currentDir = queue.shift();
@@ -6869,15 +7050,73 @@ function findWikilinkFile(rootDir, target) {
       if (entry.isDirectory()) {
         queue.push(fullPath);
       } else if (entry.isFile()) {
-        const relPosix = path.relative(rootDir, fullPath).split(path.sep).join("/");
-        if (entry.name === normalizedTarget || relPosix.endsWith(`/${normalizedTarget}`))
-          return relPosix;
+        files.push(path.relative(rootDir, fullPath).split(path.sep).join("/"));
       }
     }
   }
-  return null;
+  files.sort();
+  return files;
 }
-function resolveReferenceSource(rawFilePath, contentRoot, relativeSourcePath, options) {
+function sharedDirPrefixLength(a, b) {
+  const aParts = a.split("/").slice(0, -1);
+  const bParts = b.split("/").slice(0, -1);
+  let shared = 0;
+  while (shared < aParts.length && shared < bParts.length && aParts[shared] === bParts[shared])
+    shared++;
+  return shared;
+}
+var VaultFileIndex = class {
+  constructor(rootDir) {
+    this.rootDir = rootDir;
+    this.cachedFiles = null;
+  }
+  getFiles() {
+    if (!this.cachedFiles)
+      this.cachedFiles = collectVaultFiles(this.rootDir);
+    return this.cachedFiles;
+  }
+  resolveWikilink(target, relativeSourcePath) {
+    const normalizedTarget = target.trim().replace(/\\/g, "/").replace(/^\/+/, "");
+    if (!normalizedTarget)
+      return null;
+    try {
+      const cleanDirect = normalizeVaultPath(normalizedTarget);
+      const directAbs = ensureInsideRoot(this.rootDir, path.join(this.rootDir, cleanDirect));
+      if (fs.existsSync(directAbs) && fs.statSync(directAbs).isFile())
+        return cleanDirect;
+    } catch {
+    }
+    if (relativeSourcePath) {
+      try {
+        const noteDir = path.posix.dirname(relativeSourcePath);
+        const relCandidate = normalizeVaultPath(noteDir === "." ? normalizedTarget : `${noteDir}/${normalizedTarget}`);
+        const relAbs = ensureInsideRoot(this.rootDir, path.join(this.rootDir, relCandidate));
+        if (fs.existsSync(relAbs) && fs.statSync(relAbs).isFile())
+          return relCandidate;
+      } catch {
+      }
+    }
+    const suffix = `/${normalizedTarget}`;
+    const matches = this.getFiles().filter(
+      (relPosix) => relPosix === normalizedTarget || relPosix.endsWith(suffix)
+    );
+    if (matches.length === 0)
+      return null;
+    if (matches.length === 1)
+      return matches[0];
+    matches.sort((a, b) => {
+      const sharedDiff = sharedDirPrefixLength(b, relativeSourcePath) - sharedDirPrefixLength(a, relativeSourcePath);
+      if (sharedDiff !== 0)
+        return sharedDiff;
+      const depthDiff = a.split("/").length - b.split("/").length;
+      if (depthDiff !== 0)
+        return depthDiff;
+      return a.localeCompare(b);
+    });
+    return matches[0];
+  }
+};
+function resolveReferenceSource(rawFilePath, contentRoot, relativeSourcePath, options, vaultIndex) {
   const trimmed = rawFilePath.trim();
   if (/^https?:\/\//.test(trimmed)) {
     const { id } = idExternalReference(trimmed);
@@ -6906,7 +7145,7 @@ function resolveReferenceSource(rawFilePath, contentRoot, relativeSourcePath, op
   }
   if (trimmed.startsWith("[[") && trimmed.endsWith("]]")) {
     const inner = trimmed.slice(2, -2).split("|")[0];
-    const matched = findWikilinkFile(contentRoot, inner);
+    const matched = vaultIndex.resolveWikilink(inner, relativeSourcePath);
     if (!matched)
       throw Error(`Local File does not exist for wikilink ${trimmed}`);
     const absolutePath2 = ensureInsideRoot(contentRoot, path.join(contentRoot, matched));
@@ -6996,15 +7235,251 @@ function resolveLink(parameters, resolvedSource) {
   }
   return {};
 }
+function serializeInlineMdast(node) {
+  if (node.type === "text")
+    return node.value ?? "";
+  if (node.type === "link") {
+    const label = (node.children ?? []).map(serializeInlineMdast).join("");
+    return `[${label}](${node.url ?? ""})`;
+  }
+  if (node.type === "emphasis")
+    return `*${(node.children ?? []).map(serializeInlineMdast).join("")}*`;
+  if (node.type === "strong")
+    return `**${(node.children ?? []).map(serializeInlineMdast).join("")}**`;
+  if (Array.isArray(node.children))
+    return node.children.map(serializeInlineMdast).join("");
+  return node.value ?? "";
+}
+function isBlankInlineRun(nodes) {
+  return nodes.every((node) => node.type === "text" && (node.value ?? "").trim() === "");
+}
+function buildRenderedBlockNode(file, id, resolvedSource, parameters, language, lines, defaultLineNumbers, options) {
+  const normalizedContent = normalizeLineEndings(resolvedSource.content);
+  const contentForHighlight = normalizedContent.endsWith("\n") ? normalizedContent.slice(0, -1) : normalizedContent;
+  const sourceLines = contentForHighlight.split("\n");
+  if (lines) {
+    parameters.referenceLines = lines;
+    parameters.lineNumbers.offset = 0;
+  }
+  if (parameters.title === "")
+    parameters.title = resolvedSource.externalTitle ?? path.posix.basename(resolvedSource.vaultPath);
+  parameters.language = language;
+  const copyText = lines ? buildReferenceCopyText(normalizedContent, lines) : contentForHighlight;
+  const displayRows = buildDisplayRows(sourceLines, parameters);
+  const showLineNumbers = isLineNumberingEnabled(parameters, defaultLineNumbers);
+  const shikiLanguage = getShikiLanguage(language);
+  const link = resolveLink(parameters, resolvedSource);
+  const plan = {
+    id,
+    title: parameters.title,
+    titleTooltip: resolvedSource.externalUrl ?? resolvedSource.vaultPath,
+    linkHref: link.href,
+    linkExternal: link.external,
+    displayLanguage: getDisplayLanguageTag(language),
+    shikiLanguage,
+    showLineNumbers,
+    foldEnabled: parameters.fold.enabled,
+    foldPlaceholder: parameters.fold.placeholder || options.foldPlaceholder,
+    wrapMode: resolveWrapMode(parameters, options.unwrapLines),
+    copyText,
+    rows: displayRows,
+    hasReferenceLines: Boolean(lines)
+  };
+  if (!file.data.codeStylerReferences)
+    file.data.codeStylerReferences = {};
+  file.data.codeStylerReferences[id] = plan;
+  const replacementCodeNode = {
+    type: "code",
+    lang: shikiLanguage,
+    meta: null,
+    value: contentForHighlight
+  };
+  return {
+    type: "codeStylerReference",
+    data: {
+      hName: "div",
+      hProperties: {
+        [REF_WRAPPER_ATTR]: id
+      }
+    },
+    children: [replacementCodeNode]
+  };
+}
 function createRemarkReferencePlugin(ctx, options) {
   const alternativeNames = new Set(Object.keys(options.alternativeHighlights));
   const contentRoot = path.resolve(ctx.argv.directory);
+  const vaultIndex = new VaultFileIndex(contentRoot);
   return () => {
     return (tree, file) => {
       if (file.data.frontmatter?.["code-styler-ignore"] === true)
         return;
       const relativeSourcePath = (file.data.relativePath ?? "").replace(/\\/g, "/");
+      const fileSource = typeof file.value === "string" ? file.value : file.value ? Buffer.from(file.value).toString("utf-8") : void 0;
       let refCounter = 0;
+      const tryBuildCodeEmbedNode = (inner) => {
+        const target = codeEmbedTarget(inner);
+        if (!target)
+          return null;
+        const matchedPath = vaultIndex.resolveWikilink(target.path, relativeSourcePath);
+        const language = resolveCodeEmbedLanguageByExtension(matchedPath ?? target.path);
+        if (!language)
+          return null;
+        try {
+          const parsed = parseCodeEmbedOptionsCore(target.alias, language, alternativeNames);
+          if (parsed.parameters.ignore)
+            return null;
+          if (!matchedPath)
+            throw Error(`Local File does not exist at ${target.path}`);
+          const absolutePath = ensureInsideRoot(contentRoot, path.join(contentRoot, matchedPath));
+          const resolvedSource = {
+            absolutePath,
+            vaultPath: matchedPath,
+            content: fs.readFileSync(absolutePath, "utf-8")
+          };
+          return buildRenderedBlockNode(
+            file,
+            `ref-${++refCounter}`,
+            resolvedSource,
+            parsed.parameters,
+            language,
+            parsed.lines,
+            options.showEmbedLineNumbers,
+            options
+          );
+        } catch (error) {
+          const message = error instanceof Error ? error.message : String(error);
+          return buildErrorMdastNode(message);
+        }
+      };
+      const splitParagraphWithCodeEmbeds = (paragraph) => {
+        const children = paragraph.children;
+        if (!Array.isArray(children) || children.length === 0)
+          return null;
+        const blocks = [];
+        let pendingInline = [];
+        let replacedAny = false;
+        const flushPendingInline = () => {
+          if (pendingInline.length === 0)
+            return;
+          if (!isBlankInlineRun(pendingInline)) {
+            const trimmedNodes = [...pendingInline];
+            const first = trimmedNodes[0];
+            if (first.type === "text" && typeof first.value === "string")
+              trimmedNodes[0] = { ...first, value: first.value.replace(/^\s+/, "") };
+            const last = trimmedNodes[trimmedNodes.length - 1];
+            if (last.type === "text" && typeof last.value === "string")
+              trimmedNodes[trimmedNodes.length - 1] = { ...last, value: last.value.replace(/\s+$/, "") };
+            if (!isBlankInlineRun(trimmedNodes))
+              blocks.push({ type: "paragraph", children: trimmedNodes });
+          }
+          pendingInline = [];
+        };
+        for (let childIndex = 0; childIndex < children.length; childIndex++) {
+          const child = children[childIndex];
+          if (child.type === "wikilink" && child.embedded) {
+            let rawInner;
+            if (fileSource !== void 0 && typeof child.position?.start?.offset === "number" && typeof child.position?.end?.offset === "number") {
+              const slice = fileSource.slice(child.position.start.offset, child.position.end.offset);
+              if (slice.startsWith("![[") && slice.endsWith("]]"))
+                rawInner = slice.slice(3, -2);
+            }
+            if (rawInner === void 0) {
+              const targetPart = `${child.path ?? ""}${child.heading ? `#${child.heading}` : ""}`;
+              rawInner = child.alias ? `${targetPart}|${child.alias}` : targetPart;
+            }
+            const embedBlock = tryBuildCodeEmbedNode(rawInner);
+            if (embedBlock) {
+              flushPendingInline();
+              blocks.push(embedBlock);
+              replacedAny = true;
+              continue;
+            }
+            pendingInline.push(child);
+            continue;
+          }
+          if (child.type !== "text" || typeof child.value !== "string" || !child.value.includes("![[")) {
+            pendingInline.push(child);
+            continue;
+          }
+          let text = child.value;
+          let cursor = 0;
+          let consumedEndChild = childIndex;
+          while (cursor < text.length) {
+            const openIdx = text.indexOf("![[", cursor);
+            if (openIdx === -1) {
+              const rest = text.slice(cursor);
+              if (rest)
+                pendingInline.push({ type: "text", value: rest });
+              break;
+            }
+            const beforeOpen = text.slice(cursor, openIdx);
+            const sameNodeClose = text.indexOf("]]", openIdx + 3);
+            if (sameNodeClose !== -1 && !text.slice(openIdx + 3, sameNodeClose).includes("\n")) {
+              const inner = text.slice(openIdx + 3, sameNodeClose);
+              const embedBlock = !inner.includes("[[") ? tryBuildCodeEmbedNode(inner) : null;
+              if (embedBlock) {
+                if (beforeOpen)
+                  pendingInline.push({ type: "text", value: beforeOpen });
+                flushPendingInline();
+                blocks.push(embedBlock);
+                replacedAny = true;
+                cursor = sameNodeClose + 2;
+                continue;
+              }
+              pendingInline.push({ type: "text", value: text.slice(cursor, sameNodeClose + 2) });
+              cursor = sameNodeClose + 2;
+              continue;
+            }
+            let closeChildIndex = -1;
+            let closeIdx = -1;
+            for (let scanIndex = consumedEndChild + 1; scanIndex < children.length; scanIndex++) {
+              const scanNode = children[scanIndex];
+              if (scanNode.type === "inlineCode")
+                break;
+              if (scanNode.type === "text" && typeof scanNode.value === "string") {
+                const foundClose = scanNode.value.indexOf("]]");
+                if (foundClose !== -1) {
+                  closeChildIndex = scanIndex;
+                  closeIdx = foundClose;
+                  break;
+                }
+              }
+            }
+            if (closeChildIndex !== -1) {
+              const openChild = children[consumedEndChild];
+              const closeChild = children[closeChildIndex];
+              let rawInner;
+              if (fileSource !== void 0 && typeof openChild.position?.start?.offset === "number" && typeof closeChild.position?.start?.offset === "number") {
+                const rawStart = openChild.position.start.offset + openIdx + 3;
+                const rawEnd = closeChild.position.start.offset + closeIdx;
+                rawInner = fileSource.slice(rawStart, rawEnd);
+              } else {
+                const middle = children.slice(consumedEndChild + 1, closeChildIndex).map(serializeInlineMdast).join("");
+                rawInner = text.slice(openIdx + 3) + middle + (closeChild.value ?? "").slice(0, closeIdx);
+              }
+              const embedBlock = !rawInner.includes("\n") && !rawInner.includes("[[") ? tryBuildCodeEmbedNode(rawInner) : null;
+              if (embedBlock) {
+                if (beforeOpen)
+                  pendingInline.push({ type: "text", value: beforeOpen });
+                flushPendingInline();
+                blocks.push(embedBlock);
+                replacedAny = true;
+                consumedEndChild = closeChildIndex;
+                text = closeChild.value ?? "";
+                cursor = closeIdx + 2;
+                continue;
+              }
+            }
+            pendingInline.push({ type: "text", value: text.slice(cursor, openIdx + 3) });
+            cursor = openIdx + 3;
+          }
+          childIndex = consumedEndChild;
+        }
+        if (!replacedAny)
+          return null;
+        flushPendingInline();
+        return blocks;
+      };
       const transformChildren = (parent) => {
         if (!Array.isArray(parent.children))
           return;
@@ -7021,64 +7496,32 @@ function createRemarkReferencePlugin(ctx, options) {
                 refParams.filePath,
                 contentRoot,
                 relativeSourcePath,
+                options,
+                vaultIndex
+              );
+              parent.children[index] = buildRenderedBlockNode(
+                file,
+                `ref-${++refCounter}`,
+                resolvedSource,
+                parameters,
+                refParams.language,
+                refParams.lines,
+                options.showLineNumbers,
                 options
               );
-              const normalizedContent = normalizeLineEndings(resolvedSource.content);
-              const contentForHighlight = normalizedContent.endsWith("\n") ? normalizedContent.slice(0, -1) : normalizedContent;
-              const sourceLines = contentForHighlight.split("\n");
-              if (refParams.lines) {
-                parameters.referenceLines = refParams.lines;
-                parameters.lineNumbers.offset = 0;
-              }
-              if (parameters.title === "")
-                parameters.title = resolvedSource.externalTitle ?? path.posix.basename(resolvedSource.vaultPath);
-              parameters.language = refParams.language;
-              const copyText = refParams.lines ? buildReferenceCopyText(normalizedContent, refParams.lines) : contentForHighlight;
-              const displayRows = buildDisplayRows(sourceLines, parameters);
-              const showLineNumbers = isLineNumberingEnabled(parameters, options.showLineNumbers);
-              const shikiLanguage = getShikiLanguage(refParams.language);
-              const link = resolveLink(parameters, resolvedSource);
-              const id = `ref-${++refCounter}`;
-              const plan = {
-                id,
-                title: parameters.title,
-                titleTooltip: resolvedSource.externalUrl ?? resolvedSource.vaultPath,
-                linkHref: link.href,
-                linkExternal: link.external,
-                displayLanguage: getDisplayLanguageTag(refParams.language),
-                shikiLanguage,
-                showLineNumbers,
-                foldEnabled: parameters.fold.enabled,
-                foldPlaceholder: parameters.fold.placeholder || options.foldPlaceholder,
-                wrapMode: resolveWrapMode(parameters, options.unwrapLines),
-                copyText,
-                rows: displayRows,
-                hasReferenceLines: Boolean(refParams.lines)
-              };
-              if (!file.data.codeStylerReferences)
-                file.data.codeStylerReferences = {};
-              file.data.codeStylerReferences[id] = plan;
-              const replacementCodeNode = {
-                type: "code",
-                lang: shikiLanguage,
-                meta: null,
-                value: contentForHighlight
-              };
-              parent.children[index] = {
-                type: "codeStylerReference",
-                data: {
-                  hName: "div",
-                  hProperties: {
-                    [REF_WRAPPER_ATTR]: id
-                  }
-                },
-                children: [replacementCodeNode]
-              };
             } catch (error) {
               const message = error instanceof Error ? error.message : String(error);
               parent.children[index] = buildErrorMdastNode(message);
             }
             continue;
+          }
+          if (options.enableCodeEmbeds && node.type === "paragraph") {
+            const replacementBlocks = splitParagraphWithCodeEmbeds(node);
+            if (replacementBlocks) {
+              parent.children.splice(index, 1, ...replacementBlocks);
+              index += replacementBlocks.length - 1;
+              continue;
+            }
           }
           transformChildren(node);
         }
@@ -7314,11 +7757,13 @@ function createRehypeReferencePlugin(options) {
 }
 
 // src/quartz/styles.css
-var styles_default = '@layer quartz-base {\n	figure[data-code-styler-reference] {\n		margin: 1rem 0;\n		border: 1px solid var(--lightgray);\n		border-radius: 5px;\n		overflow: hidden;\n	}\n\n	figure[data-code-styler-reference] > .code-styler-details {\n		margin: 0;\n		padding: 0;\n		border: none;\n		background: none;\n	}\n\n	figure[data-code-styler-reference] .code-styler-header {\n		display: flex;\n		align-items: center;\n		gap: 0.5rem;\n		padding: 0.35rem 0.75rem;\n		border-bottom: 1px solid var(--lightgray);\n		background-color: color-mix(in srgb, var(--lightgray) 35%, var(--light));\n		color: var(--darkgray);\n		cursor: pointer;\n		font-family: var(--codeFont);\n		font-size: 0.85rem;\n		line-height: 1.4;\n		list-style: none;\n		user-select: none;\n	}\n\n	figure[data-code-styler-reference] .code-styler-header::-webkit-details-marker {\n		display: none;\n	}\n\n	figure[data-code-styler-reference] > .code-styler-details:not([open]) > .code-styler-header {\n		border-bottom: none;\n	}\n\n	figure[data-code-styler-reference] .code-styler-header-lang {\n		flex-shrink: 0;\n		padding: 0.05rem 0.45rem;\n		border-radius: 4px;\n		background-color: var(--lightgray);\n		color: var(--dark);\n		font-size: 0.75rem;\n		font-weight: 600;\n	}\n\n	figure[data-code-styler-reference] .code-styler-header-title {\n		flex: 1 1 auto;\n		min-width: 0;\n		overflow: hidden;\n		text-overflow: ellipsis;\n		white-space: nowrap;\n	}\n\n	figure[data-code-styler-reference] .code-styler-header-title a {\n		color: inherit;\n		text-decoration: underline;\n		text-decoration-color: var(--gray);\n		text-underline-offset: 2px;\n	}\n\n	figure[data-code-styler-reference] .code-styler-header-chevron {\n		flex-shrink: 0;\n		width: 0.45rem;\n		height: 0.45rem;\n		margin-left: auto;\n		border-right: 1.5px solid var(--gray);\n		border-bottom: 1.5px solid var(--gray);\n		transform: rotate(45deg);\n		transition: transform 0.15s ease;\n	}\n\n	figure[data-code-styler-reference] > .code-styler-details:not([open]) .code-styler-header-chevron {\n		transform: rotate(-45deg);\n	}\n\n	figure[data-code-styler-reference] pre {\n		margin: 0;\n		border: none;\n		border-radius: 0;\n	}\n\n	figure[data-code-styler-reference] pre[data-code-styler-wrap="wrap"] > code {\n		white-space: pre-wrap;\n		overflow-wrap: anywhere;\n	}\n\n	figure[data-code-styler-reference] pre[data-code-styler-wrap="unwrap-inactive"]:active > code {\n		white-space: pre-wrap;\n		overflow-wrap: anywhere;\n	}\n\n	figure[data-code-styler-reference] pre > code[data-code-styler-code] > [data-line]::before {\n		content: attr(data-line-number);\n		counter-increment: none;\n	}\n\n	figure[data-code-styler-reference] pre > code[data-code-styler-code][data-line-numbers-max-digits="4"] > [data-line]::before {\n		width: 3.5rem;\n	}\n\n	figure[data-code-styler-reference] pre > code[data-code-styler-code][data-line-numbers-max-digits="5"] > [data-line]::before {\n		width: 4.25rem;\n	}\n\n	figure[data-code-styler-reference] pre > code[data-code-styler-no-line-numbers] > [data-line]::before {\n		display: none;\n		content: none;\n	}\n\n	figure[data-code-styler-reference] pre > code[data-code-styler-code] > [data-line][data-code-styler-ellipsis] {\n		color: var(--gray);\n		opacity: 0.8;\n		font-style: italic;\n	}\n\n	figure[data-code-styler-reference] pre > code[data-code-styler-code] > [data-line][data-code-styler-ellipsis]::before {\n		content: "";\n	}\n\n	.code-styler-error {\n		margin: 1rem 0;\n		padding: 0.75rem 1rem;\n		border: 1px solid #db4242;\n		border-left-width: 4px;\n		border-radius: 5px;\n		background-color: rgba(219, 66, 66, 0.08);\n		color: var(--dark);\n		font-size: 0.9rem;\n	}\n\n	.code-styler-error p {\n		margin: 0;\n	}\n}\n';
+var styles_default = '@layer quartz-base {\n	figure[data-code-styler-reference] {\n		overflow: hidden;\n		border: 1px solid var(--lightgray);\n		border-radius: 5px;\n		margin: 1rem 0;\n	}\n\n	figure[data-code-styler-reference] > .code-styler-details {\n		padding: 0;\n		border: none;\n		margin: 0;\n		background: none;\n	}\n\n	figure[data-code-styler-reference] .code-styler-header {\n		display: flex;\n		align-items: center;\n		padding: 0.35rem 0.75rem;\n		border-bottom: 1px solid var(--lightgray);\n		background-color: color-mix(in srgb, var(--lightgray) 35%, var(--light));\n		color: var(--darkgray);\n		cursor: pointer;\n		font-family: var(--codeFont);\n		font-size: 0.85rem;\n		gap: 0.5rem;\n		line-height: 1.4;\n		list-style: none;\n		user-select: none;\n	}\n\n	figure[data-code-styler-reference] .code-styler-header::-webkit-details-marker {\n		display: none;\n	}\n\n	figure[data-code-styler-reference] > .code-styler-details:not([open]) > .code-styler-header {\n		border-bottom: none;\n	}\n\n	figure[data-code-styler-reference] .code-styler-header-lang {\n		flex-shrink: 0;\n		padding: 0.05rem 0.45rem;\n		border-radius: 4px;\n		background-color: var(--lightgray);\n		color: var(--dark);\n		font-size: 0.75rem;\n		font-weight: 600;\n	}\n\n	figure[data-code-styler-reference] .code-styler-header-title {\n		overflow: hidden;\n		min-width: 0;\n		flex: 1 1 auto;\n		text-overflow: ellipsis;\n		white-space: nowrap;\n	}\n\n	figure[data-code-styler-reference] .code-styler-header-title a {\n		color: inherit;\n		text-decoration: underline;\n		text-decoration-color: var(--gray);\n		text-underline-offset: 2px;\n	}\n\n	figure[data-code-styler-reference] .code-styler-header-chevron {\n		width: 0.45rem;\n		height: 0.45rem;\n		flex-shrink: 0;\n		border-right: 1.5px solid var(--gray);\n		border-bottom: 1.5px solid var(--gray);\n		margin-left: auto;\n		transform: rotate(45deg);\n		transition: transform 0.15s ease;\n	}\n\n	figure[data-code-styler-reference] > .code-styler-details:not([open]) .code-styler-header-chevron {\n		transform: rotate(-45deg);\n	}\n\n	figure[data-code-styler-reference] pre {\n		border: none;\n		border-radius: 0;\n		margin: 0;\n	}\n\n	figure[data-code-styler-reference] pre[data-code-styler-wrap="wrap"] > code {\n		overflow-wrap: anywhere;\n		white-space: pre-wrap;\n	}\n\n	figure[data-code-styler-reference] pre[data-code-styler-wrap="unwrap-inactive"]:active > code {\n		overflow-wrap: anywhere;\n		white-space: pre-wrap;\n	}\n\n	figure[data-code-styler-reference] pre > code[data-code-styler-code] > [data-line]::before {\n		content: attr(data-line-number);\n		counter-increment: none;\n	}\n\n	figure[data-code-styler-reference] pre > code[data-code-styler-code][data-line-numbers-max-digits="4"] > [data-line]::before {\n		width: 3.5rem;\n	}\n\n	figure[data-code-styler-reference] pre > code[data-code-styler-code][data-line-numbers-max-digits="5"] > [data-line]::before {\n		width: 4.25rem;\n	}\n\n	figure[data-code-styler-reference] pre > code[data-code-styler-no-line-numbers] > [data-line]::before {\n		display: none;\n		content: none;\n	}\n\n	figure[data-code-styler-reference] pre > code[data-code-styler-code] > [data-line][data-code-styler-ellipsis] {\n		color: var(--gray);\n		font-style: italic;\n		opacity: 0.8;\n	}\n\n	figure[data-code-styler-reference] pre > code[data-code-styler-code] > [data-line][data-code-styler-ellipsis]::before {\n		content: "";\n	}\n\n	.code-styler-error {\n		padding: 0.75rem 1rem;\n		border: 1px solid #db4242;\n		border-radius: 5px;\n		border-left-width: 4px;\n		margin: 1rem 0;\n		background-color: rgba(219, 66, 66, 0.08);\n		color: var(--dark);\n		font-size: 0.9rem;\n	}\n\n	.code-styler-error p {\n		margin: 0;\n	}\n}\n';
 
 // src/quartz/types.ts
 var DEFAULT_QUARTZ_OPTIONS = {
   showLineNumbers: true,
+  showEmbedLineNumbers: false,
+  enableCodeEmbeds: true,
   showHeader: true,
   showLanguageTag: "if_header_shown",
   foldPlaceholder: "Folded Code",

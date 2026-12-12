@@ -8,6 +8,11 @@ function makeTempVault() {
 	const dir = fs.mkdtempSync(path.join(os.tmpdir(), "code-styler-quartz-"));
 	fs.mkdirSync(path.join(dir, "code"), { recursive: true });
 	fs.mkdirSync(path.join(dir, "notes"), { recursive: true });
+	fs.mkdirSync(path.join(dir, "models", "lumine"), { recursive: true });
+	fs.writeFileSync(
+		path.join(dir, "models", "lumine", "config.json"),
+		JSON.stringify({ a: 1, b: 2, c: 3, d: 4, e: 5 }, null, 2) + "\n",
+	);
 	fs.writeFileSync(
 		path.join(dir, "code", "example.py"),
 		[
@@ -42,18 +47,19 @@ function makeTempVault() {
  * 2. remark-rehype + @quartz-community/syntax-highlighting (produces <figure><pre><code><span data-line>...))
  * 3. CodeStyler htmlPlugin (HAST)
  */
-function runQuartzPipeline(mdastNode, { directory, relativePath = "notes/test.md", frontmatter, options, simulateShiki = true }) {
+function runQuartzPipeline(mdastNode, { directory, relativePath = "notes/test.md", frontmatter, options, simulateShiki = true, fileValue }) {
 	const plugin = CodeStyler(options);
 	const ctx = { argv: { directory } };
 	const file = {
 		path: path.join(directory, relativePath),
+		value: fileValue,
 		data: {
 			filePath: path.join(directory, relativePath),
 			relativePath,
 			frontmatter,
 		},
 	};
-	const mdTree = { type: "root", children: [mdastNode] };
+	const mdTree = { type: "root", children: Array.isArray(mdastNode) ? mdastNode : [mdastNode] };
 	const remarkPlugins = plugin.markdownPlugins(ctx);
 	for (const remarkPlugin of remarkPlugins) {
 		remarkPlugin()(mdTree, file);
@@ -123,6 +129,18 @@ function runQuartzPipeline(mdastNode, { directory, relativePath = "notes/test.md
 				tagName: node.data.hName,
 				properties: { ...node.data.hProperties },
 				children: [inner],
+			};
+		}
+		if (node.type === "paragraph") {
+			return {
+				type: "element",
+				tagName: "p",
+				properties: {},
+				children: (node.children ?? []).map(c =>
+					c.type === "text"
+						? { type: "text", value: c.value ?? "" }
+						: { type: "element", tagName: c.type === "inlineCode" ? "code" : "span", properties: {}, children: [{ type: "text", value: c.value ?? textOf(c) }] },
+				),
 			};
 		}
 		return {
@@ -369,5 +387,141 @@ describe("Quartz 5 CodeStyler reference plugin", () => {
 			{ directory: vaultDir },
 		);
 		expect(blockIgnored.mdTree.children[0].type).toBe("code");
+	});
+
+	it("renders ![[file|@... #...]] code embeds with shortest-path resolution, ellipses, highlights, and default line-number off", () => {
+		const { hastTree } = runQuartzPipeline(
+			{
+				type: "paragraph",
+				children: [{ type: "text", value: "![[config.json|@\"2,4-5\" #4]]" }],
+			},
+			{ directory: vaultDir },
+		);
+
+		const figure = hastTree.children[0];
+		expect(figure.tagName).toBe("figure");
+		const { code, lines, container } = getLineSpans(figure);
+		expect(textOf(container.children[0])).toContain("JSON");
+		expect(textOf(container.children[0])).toContain("config.json");
+		expect(code.properties["data-code-styler-no-line-numbers"]).toBe("");
+		expect(lines.map(l => textOf(l).trim())).toEqual(["\"a\": 1,", "...", "\"c\": 3,", "\"d\": 4,"]);
+		expect(lines[2].properties["data-highlighted-line"]).toBe("");
+		expect(lines[1].properties["data-code-styler-ellipsis"]).toBe("");
+		expect(JSON.parse(code.properties["data-clipboard"])).toBe("  \"a\": 1,\n...\n  \"c\": 3,\n  \"d\": 4,");
+	});
+
+	it("respects ln:true, showEmbedLineNumbers, plain alias titles, and split markdown links in code embeds", () => {
+		const numbered = runQuartzPipeline(
+			{
+				type: "paragraph",
+				children: [{ type: "text", value: "![[code/example.py|@1-2,5 ln:true fold]]" }],
+			},
+			{ directory: vaultDir },
+		);
+		const { lines, container } = getLineSpans(numbered.hastTree.children[0]);
+		expect(container.properties.open).toBeUndefined();
+		expect(lines.map(l => l.properties["data-line-number"] ?? "...")).toEqual(["1", "2", "...", "5"]);
+
+		const plainAlias = runQuartzPipeline(
+			{
+				type: "paragraph",
+				children: [{ type: "text", value: "![[code/example.py|Configuration reader]]" }],
+			},
+			{ directory: vaultDir, options: { showEmbedLineNumbers: true } },
+		);
+		const plain = getLineSpans(plainAlias.hastTree.children[0]);
+		expect(textOf(plain.container.children[0])).toContain("Configuration reader");
+		expect(plain.lines[0].properties["data-line-number"]).toBe("1");
+
+		const raw = "![[code/example.py|title:[Guide](notes/guide.md) @1-2]]";
+		const linkedEmbed = runQuartzPipeline(
+			{
+				type: "paragraph",
+				children: [
+					{ type: "text", value: "![[code/example.py|title:", position: { start: { offset: 0 }, end: { offset: 25 } } },
+					{ type: "link", url: "notes/guide.md", children: [{ type: "text", value: "Guide" }], position: { start: { offset: 25 }, end: { offset: 48 } } },
+					{ type: "text", value: " @1-2]]", position: { start: { offset: 48 }, end: { offset: 55 } } },
+				],
+			},
+			{ directory: vaultDir, fileValue: raw },
+		);
+		const linkedSummary = getLineSpans(linkedEmbed.hastTree.children[0]).container.children[0];
+		const titleSpan = linkedSummary.children.find(c => c.properties?.className?.includes("code-styler-header-title"));
+		expect(titleSpan.children[0].tagName).toBe("a");
+		expect(titleSpan.children[0].properties.href).toBe("notes/guide.md");
+		expect(textOf(titleSpan)).toBe("Guide");
+	});
+
+	it("splits paragraphs around code embeds while leaving native embeds and inline code untouched", () => {
+		const mixed = runQuartzPipeline(
+			[
+				{
+					type: "paragraph",
+					children: [{ type: "text", value: "Before embed\n![[config.json|@1-2]]\nAfter embed" }],
+				},
+				{
+					type: "paragraph",
+					children: [{ type: "text", value: "![[漏洞分析.base]] ![[note.md#Heading]] ![[photo.png]]" }],
+				},
+				{
+					type: "paragraph",
+					children: [{ type: "inlineCode", value: "![[config.json|@1-2]]" }],
+				},
+			],
+			{ directory: vaultDir },
+		);
+
+		expect(mixed.hastTree.children.map(c => c.tagName)).toEqual(["p", "figure", "p", "p", "p"]);
+		expect(textOf(mixed.hastTree.children[0])).toBe("Before embed");
+		expect(textOf(mixed.hastTree.children[2])).toBe("After embed");
+		expect(textOf(mixed.hastTree.children[3])).toContain("![[漏洞分析.base]]");
+		expect(textOf(mixed.hastTree.children[4])).toBe("![[config.json|@1-2]]");
+	});
+
+	it("renders Quartz OFM wikilink embedded MDAST nodes for code files while skipping native embeds", () => {
+		const { hastTree } = runQuartzPipeline(
+			[
+				{
+					type: "paragraph",
+					children: [{
+						type: "wikilink",
+						embedded: true,
+						path: "config.json",
+						alias: "@\"2,4-5\" #4",
+					}],
+				},
+				{
+					type: "paragraph",
+					children: [{
+						type: "wikilink",
+						embedded: true,
+						path: "漏洞分析.base",
+					}],
+				},
+			],
+			{ directory: vaultDir },
+		);
+
+		expect(hastTree.children[0].tagName).toBe("figure");
+		const { lines } = getLineSpans(hastTree.children[0]);
+		expect(lines.map(l => textOf(l).trim())).toEqual(["\"a\": 1,", "...", "\"c\": 3,", "\"d\": 4,"]);
+		expect(lines[2].properties["data-highlighted-line"]).toBe("");
+		expect(hastTree.children[1].tagName).toBe("p");
+	});
+
+	it("renders error alerts for missing code embed files and malformed selectors", () => {
+		const missing = runQuartzPipeline(
+			{ type: "paragraph", children: [{ type: "text", value: "![[missing.py|@1-2]]" }] },
+			{ directory: vaultDir },
+		);
+		expect(missing.hastTree.children[0].properties.className).toContain("code-styler-error");
+		expect(textOf(missing.hastTree.children[0])).toContain("Local File does not exist");
+
+		const invalid = runQuartzPipeline(
+			{ type: "paragraph", children: [{ type: "text", value: "![[config.json|@bad]]" }] },
+			{ directory: vaultDir },
+		);
+		expect(invalid.hastTree.children[0].properties.className).toContain("code-styler-error");
+		expect(textOf(invalid.hastTree.children[0])).toContain("Invalid line range");
 	});
 });

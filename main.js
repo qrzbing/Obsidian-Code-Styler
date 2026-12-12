@@ -19324,10 +19324,6 @@ function parseCodeblockParameters(parameterLine, theme) {
 function createCodeblockParameters2() {
   return createCodeblockParameters();
 }
-function applyCodeblockParameters(value, parameters, theme) {
-  const alternativeNames = new Set(Object.keys(theme.colours.light.highlights.alternativeHighlights));
-  return applyCodeblockParametersCore(value, parameters, alternativeNames);
-}
 async function pluginAdjustParameters(codeblockParameters, plugin, plugins, codeblockLines, sourcePath) {
   if (codeblockParameters.language === "reference") {
     if (typeof sourcePath === "undefined")
@@ -20072,15 +20068,70 @@ var import_language2 = require("@codemirror/language");
 var import_state2 = require("@codemirror/state");
 var import_view2 = require("@codemirror/view");
 
+// src/core/EmbedParams.ts
+var NATIVE_EMBED_EXTENSIONS = /* @__PURE__ */ new Set([
+  "md",
+  "markdown",
+  "mdown",
+  "mkd",
+  "mkdn",
+  "mdwn",
+  "rmd",
+  "qmd",
+  "svg",
+  "canvas",
+  "base"
+]);
+var PLAIN_EMBED_EXTENSIONS = /* @__PURE__ */ new Set([
+  "txt",
+  "text",
+  "log",
+  "csv",
+  "tsv"
+]);
+function codeEmbedTarget(value) {
+  const pipe = value.indexOf("|");
+  const targetPath = (pipe < 0 ? value : value.slice(0, pipe)).trim().normalize("NFC");
+  if (!targetPath || /^(?:[a-z][\w+.-]*:|\/\/)/i.test(targetPath) || targetPath.includes("#"))
+    return;
+  return { path: targetPath, alias: pipe < 0 ? "" : value.slice(pipe + 1).trim() };
+}
+function parseCodeEmbedOptionsCore(alias, language, alternativeHighlightNames = /* @__PURE__ */ new Set()) {
+  var _a2;
+  const parameters = createCodeblockParameters();
+  parameters.language = language;
+  const tokens = splitCodeblockParameters(alias);
+  const first = (_a2 = tokens[0]) != null ? _a2 : "";
+  const isParameter = /^(?:[@#]|(?:title|ref|reference|ln)[:=]|fold(?:[:=]|$)|unwrap(?:[:=]|$)|wrap$|ignore$)/.test(first) || /^(\w+)[:=]/.test(first) && (first.split(/[:=]/)[0] === "hl" || alternativeHighlightNames.has(first.split(/[:=]/)[0]));
+  if (!isParameter) {
+    parameters.title = alias;
+    return { parameters };
+  }
+  let lines;
+  for (const token of tokens) {
+    if (token.startsWith("@") || token.startsWith("#")) {
+      let value = token.slice(1);
+      if (/^(["']).*\1$/.test(value))
+        value = value.slice(1, -1);
+      const selection = parseReferenceLines(value);
+      if (token[0] === "@")
+        lines = selection;
+      else
+        applyCodeblockParametersCore("hl:" + value.replace(/\s+/g, ""), parameters, alternativeHighlightNames);
+    } else {
+      applyCodeblockParametersCore(token, parameters, alternativeHighlightNames);
+    }
+  }
+  return { parameters, lines };
+}
+
 // src/Parsing/CodeEmbedParsing.ts
-var nativeTypes = /* @__PURE__ */ new Set(["md", "markdown", "mdown", "mkd", "mkdn", "mdwn", "rmd", "qmd", "svg", "canvas", "base"]);
-var plainTypes = /* @__PURE__ */ new Set(["txt", "text", "log", "csv", "tsv"]);
 var languages = /* @__PURE__ */ new Map();
 function codeEmbedLanguage(path) {
   var _a2, _b, _c;
   const extension = (_b = (_a2 = path.split(".").pop()) == null ? void 0 : _a2.toLowerCase()) != null ? _b : "";
-  if (nativeTypes.has(extension)) return;
-  if (plainTypes.has(extension)) return "text";
+  if (NATIVE_EMBED_EXTENSIONS.has(extension)) return;
+  if (PLAIN_EMBED_EXTENSIONS.has(extension)) return "text";
   if (!languages.has(extension)) {
     const modes = window.CodeMirror.modeInfo;
     const mode = modes.find((value) => {
@@ -20092,34 +20143,9 @@ function codeEmbedLanguage(path) {
   }
   return languages.get(extension);
 }
-function codeEmbedTarget(value) {
-  const pipe = value.indexOf("|");
-  const path = (pipe < 0 ? value : value.slice(0, pipe)).trim().normalize("NFC");
-  if (!path || /^(?:[a-z][\w+.-]*:|\/\/)/i.test(path) || path.includes("#")) return;
-  return { path, alias: pipe < 0 ? "" : value.slice(pipe + 1).trim() };
-}
 function parseCodeEmbedOptions(alias, language, theme) {
-  var _a2;
-  const parameters = createCodeblockParameters2();
-  parameters.language = language;
-  const tokens = splitCodeblockParameters(alias);
-  const first = (_a2 = tokens[0]) != null ? _a2 : "";
-  const parameter = /^(?:[@#]|(?:title|ref|reference|ln)[:=]|fold(?:[:=]|$)|unwrap(?:[:=]|$)|wrap$|ignore$)/.test(first) || /^(\w+)[:=]/.test(first) && (first.split(/[:=]/)[0] === "hl" || first.split(/[:=]/)[0] in theme.colours.light.highlights.alternativeHighlights);
-  if (!parameter) {
-    parameters.title = alias;
-    return { parameters };
-  }
-  let lines;
-  for (const token of tokens) {
-    if (token.startsWith("@") || token.startsWith("#")) {
-      let value = token.slice(1);
-      if (/^(["']).*\1$/.test(value)) value = value.slice(1, -1);
-      const selection = parseReferenceLines(value);
-      if (token[0] === "@") lines = selection;
-      else applyCodeblockParameters("hl:" + value.replace(/\s+/g, ""), parameters, theme);
-    } else applyCodeblockParameters(token, parameters, theme);
-  }
-  return { parameters, lines };
+  const alternativeNames = new Set(Object.keys(theme.colours.light.highlights.alternativeHighlights));
+  return parseCodeEmbedOptionsCore(alias, language, alternativeNames);
 }
 
 // src/CodeEmbedRefreshing.ts
